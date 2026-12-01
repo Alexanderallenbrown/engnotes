@@ -2297,6 +2297,23 @@
         };
         actions.appendChild(langSel);
 
+        const hideCodeBtn = document.createElement('button');
+        hideCodeBtn.type = 'button';
+        hideCodeBtn.className = `px-2 py-0.5 rounded font-bold text-[10px] transition cursor-pointer ${
+          card.hideInput
+            ? 'bg-[#800000] text-white'
+            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+        }`;
+        hideCodeBtn.textContent = card.hideInput ? '👁 Show Code' : '🙈 Hide Code';
+        hideCodeBtn.title = 'Toggle Jupyter-style Hide Input (collapse source editor to show only output)';
+        hideCodeBtn.onclick = (e) => {
+          e.stopPropagation();
+          card.hideInput = !card.hideInput;
+          saveNotebookToLocalStorage();
+          renderActivePageSlides();
+        };
+        actions.appendChild(hideCodeBtn);
+
         const dataBtn = document.createElement('button');
         dataBtn.type = 'button';
         dataBtn.className = 'px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px] hover:bg-amber-200 transition cursor-pointer';
@@ -2310,15 +2327,18 @@
         };
         actions.appendChild(dataBtn);
 
-        const isPythonCard = (card.language || 'Python').toUpperCase() === 'PYTHON';
+        const upperLang = (card.language || 'Python').toUpperCase();
+        const isRunnableCard = upperLang === 'PYTHON' || upperLang === 'MATLAB';
         const runBtn = document.createElement('button');
         runBtn.type = 'button';
-        runBtn.className = `px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] shadow-2xs transition cursor-pointer ${isPythonCard ? '' : 'hidden'}`;
+        runBtn.className = `px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] shadow-2xs transition cursor-pointer ${isRunnableCard ? '' : 'hidden'}`;
         runBtn.textContent = '▶ Run';
-        runBtn.title = 'Run Python + NumPy + Matplotlib in browser (WebAssembly)';
+        runBtn.title = upperLang === 'MATLAB'
+          ? 'Run MATLAB / Octave script in browser (NumPy, SciPy, Control & Matplotlib bridge)'
+          : 'Run Python + NumPy + SciPy + Control + Matplotlib in browser (WebAssembly)';
         runBtn.onclick = (e) => {
           e.stopPropagation();
-          runLivePythonCodeCard(card, runBtn);
+          runLiveCodeCard(card, runBtn);
         };
         actions.appendChild(runBtn);
 
@@ -2366,48 +2386,55 @@
         };
         body.appendChild(mdDiv);
       } else if (card.type === 'code') {
-        const prismLang = mapLanguageToPrismClass(card.language);
-        const editorStack = document.createElement('div');
-        editorStack.className = 'code-editor-stack';
+        if (!card.hideInput) {
+          const prismLang = mapLanguageToPrismClass(card.language);
+          const editorStack = document.createElement('div');
+          editorStack.className = 'code-editor-stack';
 
-        const pre = document.createElement('pre');
-        pre.className = `code-highlight-pre language-${prismLang}`;
-        const codeEl = document.createElement('code');
-        codeEl.className = `language-${prismLang}`;
-        codeEl.textContent = card.code || '';
-        pre.appendChild(codeEl);
+          const pre = document.createElement('pre');
+          pre.className = `code-highlight-pre language-${prismLang}`;
+          const codeEl = document.createElement('code');
+          codeEl.className = `language-${prismLang}`;
+          codeEl.textContent = card.code || '';
+          pre.appendChild(codeEl);
 
-        const ta = document.createElement('textarea');
-        ta.className = 'code-textarea';
-        ta.spellcheck = false;
-        ta.value = card.code || '';
-        ta.onpointerdown = (e) => e.stopPropagation();
-        ta.onscroll = () => {
-          pre.scrollTop = ta.scrollTop;
-          pre.scrollLeft = ta.scrollLeft;
-        };
-        ta.oninput = () => {
-          card.code = ta.value;
-          codeEl.textContent = ta.value;
-          if (window.Prism) {
-            try { Prism.highlightElement(codeEl); } catch (_) {}
-          }
-          saveNotebookToLocalStorage();
-        };
-        ta.onkeydown = (e) => {
-          if (e.key === 'Tab') {
-            e.preventDefault();
-            const start = ta.selectionStart;
-            const end = ta.selectionEnd;
-            ta.value = ta.value.substring(0, start) + '    ' + ta.value.substring(end);
-            ta.selectionStart = ta.selectionEnd = start + 4;
-            ta.oninput();
-          }
-        };
+          const ta = document.createElement('textarea');
+          ta.className = 'code-textarea';
+          ta.spellcheck = false;
+          ta.value = card.code || '';
+          ta.onpointerdown = (e) => e.stopPropagation();
+          ta.onscroll = () => {
+            pre.scrollTop = ta.scrollTop;
+            pre.scrollLeft = ta.scrollLeft;
+          };
+          ta.oninput = () => {
+            card.code = ta.value;
+            codeEl.textContent = ta.value;
+            if (window.Prism) {
+              try { Prism.highlightElement(codeEl); } catch (_) {}
+            }
+            saveNotebookToLocalStorage();
+          };
+          ta.onkeydown = (e) => {
+            if (e.key === 'Tab') {
+              e.preventDefault();
+              const start = ta.selectionStart;
+              const end = ta.selectionEnd;
+              ta.value = ta.value.substring(0, start) + '    ' + ta.value.substring(end);
+              ta.selectionStart = ta.selectionEnd = start + 4;
+              ta.oninput();
+            }
+          };
 
-        editorStack.appendChild(pre);
-        editorStack.appendChild(ta);
-        body.appendChild(editorStack);
+          editorStack.appendChild(pre);
+          editorStack.appendChild(ta);
+          body.appendChild(editorStack);
+        } else if (!card.outputText && !card.outputImage) {
+          const collapsedBanner = document.createElement('div');
+          collapsedBanner.className = 'flex-1 flex items-center justify-between px-3 py-2 bg-slate-100 text-slate-600 text-xs';
+          collapsedBanner.innerHTML = `<span class="font-semibold">Code input hidden (${escapeHtml(card.language || 'Python')}) — click <b>▶ Run</b> or <b>👁 Show Code</b></span>`;
+          body.appendChild(collapsedBanner);
+        }
 
         // Persistent Attached Data Files Bar
         if (Array.isArray(card.dataFiles) && card.dataFiles.length > 0) {
@@ -2455,11 +2482,11 @@
         // Captured Matplotlib / Attached Plot PNG
         if (card.outputImage) {
           const outWrap = document.createElement('div');
-          outWrap.className = 'relative bg-white border-t border-slate-200 p-2 flex items-center justify-center shrink-0';
+          outWrap.className = `relative bg-white ${card.hideInput ? 'flex-1' : 'border-t border-slate-200'} p-2 flex items-center justify-center shrink-0 overflow-hidden`;
           const outImg = document.createElement('img');
           outImg.src = card.outputImage;
           outImg.alt = 'Code Output Plot';
-          outImg.className = 'max-h-48 w-auto object-contain rounded';
+          outImg.className = `${card.hideInput ? 'max-h-full' : 'max-h-48'} w-auto object-contain rounded`;
           outWrap.appendChild(outImg);
 
           const clearPlotBtn = document.createElement('button');
@@ -3365,9 +3392,9 @@ wn = 2 * pi;
 y = exp(-zeta * wn * t) .* cos(wn * sqrt(1 - zeta^2) * t);
 
 figure('Color', 'w');
-plot(t, y, 'Color', [0.5 0 0], 'LineWidth', 2); hold on;
+plot(t, y, 'Color', [0.5 0 0], 'LineWidth', 2); hold('on');
 plot(t, exp(-zeta * wn * t), '--', 'Color', [0.4 0.45 0.5], 'LineWidth', 1);
-grid on;
+grid('on');
 xlabel('Time (s)');
 ylabel('Amplitude');
 title('Underdamped Harmonic Response');
@@ -3433,14 +3460,14 @@ plt.show()`;
     }
 
     /* -----------------------------------------------------------------------
-       11. LIVE CLIENT-SIDE PYTHON + NUMPY + MATPLOTLIB RUNTIME (PYODIDE WASM)
+       11. LIVE CLIENT-SIDE PYTHON + NUMPY + SCIPY + CONTROL RUNTIME (PYODIDE WASM)
        ----------------------------------------------------------------------- */
     let pyodideInstancePromise = null;
 
     function ensurePyodideLoaded() {
       if (pyodideInstancePromise) return pyodideInstancePromise;
       pyodideInstancePromise = (async () => {
-        showToast('Loading Python + NumPy + Matplotlib runtime (first run only)...');
+        showToast('Loading Python + NumPy + SciPy + Control + Matplotlib runtime (first run only)...');
         if (!window.loadPyodide) {
           await new Promise((resolve, reject) => {
             const s = document.createElement('script');
@@ -3453,13 +3480,429 @@ plt.show()`;
         const pyodide = await window.loadPyodide({
           indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.26.4/full/'
         });
-        await pyodide.loadPackage(['numpy', 'matplotlib']);
+        await pyodide.loadPackage(['numpy', 'scipy', 'matplotlib']);
+
+        // Bootstrap built-in `control` module (MATLAB Control System Toolbox / python-control compatible)
+        await pyodide.runPythonAsync(`
+import sys, types
+import numpy as np
+import scipy.signal as _sig
+import scipy.linalg as _la
+import matplotlib.pyplot as _plt
+
+_ctrl = types.ModuleType('control')
+
+class StateSpace:
+    def __init__(self, A, B, C, D=None):
+        self.A = np.atleast_2d(np.asarray(A, dtype=float))
+        self.B = np.atleast_2d(np.asarray(B, dtype=float))
+        if self.B.shape[0] != self.A.shape[0] and self.B.shape[1] == self.A.shape[0]:
+            self.B = self.B.T
+        self.C = np.atleast_2d(np.asarray(C, dtype=float))
+        if self.C.shape[1] != self.A.shape[1] and self.C.shape[0] == self.A.shape[1]:
+            self.C = self.C.T
+        if D is None:
+            self.D = np.zeros((self.C.shape[0], self.B.shape[1]), dtype=float)
+        else:
+            self.D = np.atleast_2d(np.asarray(D, dtype=float))
+        self._lti = _sig.StateSpace(self.A, self.B, self.C, self.D)
+
+    def to_tf(self):
+        num, den = _sig.ss2tf(self.A, self.B, self.C, self.D)
+        return TransferFunction(np.squeeze(num), np.squeeze(den))
+
+    def to_ss(self):
+        return self
+
+    def poles(self):
+        return np.linalg.eigvals(self.A)
+
+    def zeros(self):
+        return self.to_tf().zeros()
+
+    def __repr__(self):
+        return f"StateSpace(states={self.A.shape[0]}, inputs={self.B.shape[1]}, outputs={self.C.shape[0]})"
+
+class TransferFunction:
+    def __init__(self, num, den):
+        self.num = np.trim_zeros(np.atleast_1d(np.asarray(num, dtype=float)), 'f')
+        self.den = np.trim_zeros(np.atleast_1d(np.asarray(den, dtype=float)), 'f')
+        if self.num.size == 0:
+            self.num = np.array([0.0])
+        if self.den.size == 0:
+            raise ValueError("Denominator cannot be zero")
+        # Normalize leading denominator coefficient to 1
+        lead = self.den[0]
+        self.num = self.num / lead
+        self.den = self.den / lead
+        self._lti = _sig.TransferFunction(self.num, self.den)
+
+    def to_tf(self):
+        return self
+
+    def to_ss(self):
+        A, B, C, D = _sig.tf2ss(self.num, self.den)
+        return StateSpace(A, B, C, D)
+
+    def poles(self):
+        return np.roots(self.den)
+
+    def zeros(self):
+        return np.roots(self.num)
+
+    def dcgain(self):
+        return float(np.polyval(self.num, 0.0) / np.polyval(self.den, 0.0))
+
+    def __mul__(self, other):
+        return series(self, other)
+
+    def __rmul__(self, other):
+        return series(other, self)
+
+    def __add__(self, other):
+        return parallel(self, other)
+
+    def __radd__(self, other):
+        return parallel(other, self)
+
+    def __sub__(self, other):
+        other_tf = _as_tf(other)
+        return parallel(self, TransferFunction(-other_tf.num, other_tf.den))
+
+    def __truediv__(self, other):
+        other_tf = _as_tf(other)
+        return TransferFunction(np.convolve(self.num, other_tf.den), np.convolve(self.den, other_tf.num))
+
+    def __call__(self, s):
+        return np.polyval(self.num, s) / np.polyval(self.den, s)
+
+    def __repr__(self):
+        return f"TransferFunction(num={np.round(self.num, 4).tolist()}, den={np.round(self.den, 4).tolist()})"
+
+def _as_tf(sys):
+    if isinstance(sys, TransferFunction):
+        return sys
+    if isinstance(sys, StateSpace):
+        return sys.to_tf()
+    if np.isscalar(sys):
+        return TransferFunction([float(sys)], [1.0])
+    raise TypeError(f"Unsupported LTI system type: {type(sys)}")
+
+def tf(num, den):
+    return TransferFunction(num, den)
+
+def ss(A, B, C, D=None):
+    return StateSpace(A, B, C, D)
+
+def zpk(zeros, poles, gain=1.0):
+    num, den = _sig.zpk2tf(zeros, poles, gain)
+    return TransferFunction(num, den)
+
+def series(sys1, sys2):
+    G1, G2 = _as_tf(sys1), _as_tf(sys2)
+    return TransferFunction(np.convolve(G1.num, G2.num), np.convolve(G1.den, G2.den))
+
+def parallel(sys1, sys2):
+    G1, G2 = _as_tf(sys1), _as_tf(sys2)
+    num = np.polyadd(np.convolve(G1.num, G2.den), np.convolve(G2.num, G1.den))
+    den = np.convolve(G1.den, G2.den)
+    return TransferFunction(num, den)
+
+def feedback(sys1, sys2=1.0, sign=-1):
+    G = _as_tf(sys1)
+    H = _as_tf(sys2)
+    num = np.convolve(G.num, H.den)
+    loop_num = np.convolve(G.num, H.num)
+    loop_den = np.convolve(G.den, H.den)
+    den = np.polysub(loop_den, loop_num) if sign > 0 else np.polyadd(loop_den, loop_num)
+    return TransferFunction(num, den)
+
+def pole(sys):
+    return sys.poles() if hasattr(sys, 'poles') else _as_tf(sys).poles()
+
+def zero(sys):
+    return sys.zeros() if hasattr(sys, 'zeros') else _as_tf(sys).zeros()
+
+def dcgain(sys):
+    return _as_tf(sys).dcgain()
+
+def damp(sys, doprint=True):
+    p = pole(sys)
+    wn = np.abs(p)
+    zeta = np.where(wn > 0, -np.real(p) / wn, 1.0)
+    if doprint:
+        print("Pole                 Damping     Frequency (rad/s)")
+        for pk, zk, wk in zip(p, zeta, wn):
+            print(f"{pk.real:+8.4f}{pk.imag:+8.4f}j   {zk:8.4f}    {wk:10.4f}")
+    return wn, zeta, p
+
+def step_response(sys, T=None):
+    lti = sys._lti if hasattr(sys, '_lti') else _as_tf(sys)._lti
+    t, y = _sig.step(lti, T=T)
+    return t, np.squeeze(y)
+
+def step(sys, T=None, plot=False):
+    t, y = step_response(sys, T=T)
+    if plot:
+        _plt.plot(t, y, lw=2)
+        _plt.grid(True, alpha=0.35)
+        _plt.xlabel('Time (s)'); _plt.ylabel('Amplitude')
+        _plt.title('Step Response')
+    return t, y
+
+def impulse_response(sys, T=None):
+    lti = sys._lti if hasattr(sys, '_lti') else _as_tf(sys)._lti
+    t, y = _sig.impulse(lti, T=T)
+    return t, np.squeeze(y)
+
+def impulse(sys, T=None, plot=False):
+    t, y = impulse_response(sys, T=T)
+    if plot:
+        _plt.plot(t, y, lw=2)
+        _plt.grid(True, alpha=0.35)
+        _plt.xlabel('Time (s)'); _plt.ylabel('Amplitude')
+        _plt.title('Impulse Response')
+    return t, y
+
+def forced_response(sys, T, U, X0=None):
+    lti = sys._lti if hasattr(sys, '_lti') else _as_tf(sys)._lti
+    t, y, x = _sig.lsim(lti, U=U, T=T, X0=X0)
+    return t, np.squeeze(y), x
+
+def lsim(sys, U, T, X0=None):
+    return forced_response(sys, T=T, U=U, X0=X0)
+
+def bode(sys, omega=None, dB=True, deg=True, plot=True):
+    lti = sys._lti if hasattr(sys, '_lti') else _as_tf(sys)._lti
+    if omega is None:
+        omega = np.logspace(-2, 3, 500)
+    w, mag_db, phase_deg = _sig.bode(lti, w=omega)
+    mag = mag_db if dB else (10.0 ** (mag_db / 20.0))
+    phase = phase_deg if deg else np.deg2rad(phase_deg)
+    if plot:
+        fig, (ax1, ax2) = _plt.subplots(2, 1, sharex=True, figsize=(6.2, 3.6), dpi=130)
+        ax1.semilogx(w, mag, color='#800000', lw=2)
+        ax1.set_ylabel('Magnitude (dB)' if dB else 'Magnitude')
+        ax1.set_title('Bode Diagram')
+        ax1.grid(True, which='both', alpha=0.35)
+        ax2.semilogx(w, phase, color='#1d4ed8', lw=2)
+        ax2.set_ylabel('Phase (deg)' if deg else 'Phase (rad)')
+        ax2.set_xlabel('Frequency (rad/s)')
+        ax2.grid(True, which='both', alpha=0.35)
+    return mag, phase, w
+
+def nyquist(sys, omega=None, plot=True):
+    G = _as_tf(sys)
+    if omega is None:
+        omega = np.logspace(-2, 3, 600)
+    resp = G(1j * omega)
+    if plot:
+        _plt.figure(figsize=(5.2, 4.0), dpi=130)
+        _plt.plot(resp.real, resp.imag, color='#800000', lw=2, label='w > 0')
+        _plt.plot(resp.real, -resp.imag, '--', color='#64748b', lw=1.4, label='w < 0')
+        _plt.plot([-1], [0], 'rx', markersize=8, markeredgewidth=2, label='Critical (-1, 0)')
+        _plt.axhline(0, color='#94a3b8', lw=0.8)
+        _plt.axvline(0, color='#94a3b8', lw=0.8)
+        _plt.grid(True, alpha=0.35)
+        _plt.xlabel('Real Axis'); _plt.ylabel('Imaginary Axis')
+        _plt.title('Nyquist Diagram'); _plt.legend()
+    return resp.real, resp.imag, omega
+
+def margin(sys):
+    G = _as_tf(sys)
+    w = np.logspace(-3, 4, 4000)
+    _, mag_db, phase_deg = _sig.bode(G._lti, w=w)
+    # Gain crossover (0 dB) -> Phase margin
+    pm = np.inf; wcg = np.nan
+    idx_gc = np.where(np.diff(np.sign(mag_db)))[0]
+    if idx_gc.size > 0:
+        i = idx_gc[0]
+        wcg = w[i] - mag_db[i] * (w[i+1] - w[i]) / (mag_db[i+1] - mag_db[i])
+        ph_gc = phase_deg[i] + (phase_deg[i+1] - phase_deg[i]) * (wcg - w[i]) / (w[i+1] - w[i])
+        pm = 180.0 + ph_gc
+    # Phase crossover (-180 deg) -> Gain margin
+    gm = np.inf; wcp = np.nan
+    ph_shift = phase_deg + 180.0
+    idx_pc = np.where(np.diff(np.sign(ph_shift)))[0]
+    if idx_pc.size > 0:
+        i = idx_pc[0]
+        wcp = w[i] - ph_shift[i] * (w[i+1] - w[i]) / (ph_shift[i+1] - ph_shift[i])
+        mg_pc = mag_db[i] + (mag_db[i+1] - mag_db[i]) * (wcp - w[i]) / (w[i+1] - w[i])
+        gm = 10.0 ** (-mg_pc / 20.0)
+    return float(gm), float(pm), float(wcg), float(wcp)
+
+def place(A, B, p):
+    res = _sig.place_poles(np.asarray(A, dtype=float), np.asarray(B, dtype=float), np.asarray(p))
+    return res.gain_matrix
+
+def lqr(A, B, Q, R, N=None):
+    A_m = np.atleast_2d(np.asarray(A, dtype=float))
+    B_m = np.atleast_2d(np.asarray(B, dtype=float))
+    Q_m = np.atleast_2d(np.asarray(Q, dtype=float))
+    R_m = np.atleast_2d(np.asarray(R, dtype=float))
+    if N is not None:
+        N_m = np.atleast_2d(np.asarray(N, dtype=float))
+        R_inv = np.linalg.inv(R_m)
+        A_eff = A_m - B_m @ R_inv @ N_m.T
+        Q_eff = Q_m - N_m @ R_inv @ N_m.T
+        S = _la.solve_continuous_are(A_eff, B_m, Q_eff, R_m)
+        K = R_inv @ (B_m.T @ S + N_m.T)
+    else:
+        S = _la.solve_continuous_are(A_m, B_m, Q_m, R_m)
+        K = np.linalg.solve(R_m, B_m.T @ S)
+    E = np.linalg.eigvals(A_m - B_m @ K)
+    return K, S, E
+
+def c2d(sys, Ts, method='zoh'):
+    if isinstance(sys, StateSpace):
+        Ad, Bd, Cd, Dd, _ = _sig.cont2discrete((sys.A, sys.B, sys.C, sys.D), Ts, method=method)
+        return StateSpace(Ad, Bd, Cd, Dd)
+    G = _as_tf(sys)
+    numd, dend, _ = _sig.cont2discrete((G.num, G.den), Ts, method=method)
+    return TransferFunction(np.squeeze(numd), np.squeeze(dend))
+
+for _name, _obj in list(locals().items()):
+    if not _name.startswith('_'):
+        setattr(_ctrl, _name, _obj)
+
+sys.modules['control'] = _ctrl
+sys.modules['control.matlab'] = _ctrl
+`);
         return pyodide;
       })();
       return pyodideInstancePromise;
     }
 
-    async function runLivePythonCodeCard(card, btnEl) {
+    function transpileMatlabToPythonBridge(matlabSrc) {
+      // Lightweight MATLAB/Octave + Control System Toolbox -> NumPy + SciPy + Control + Matplotlib bridge
+      const preamble = [
+        'import numpy as np',
+        'import scipy',
+        'import scipy.signal as signal',
+        'import scipy.linalg as linalg',
+        'import control as ct',
+        'from control import tf, ss, zpk, series, parallel, feedback, pole, zero, dcgain, damp, step, impulse, lsim, bode, nyquist, margin, place, lqr, c2d',
+        'import matplotlib.pyplot as plt',
+        'from numpy import sin, cos, tan, arcsin as asin, arccos as acos, arctan as atan, arctan2 as atan2, sqrt, exp, log, log10, abs, pi, linspace, logspace, zeros, ones, eye, diag, dot, cross',
+        'def disp(x): print(x)',
+        'def fprintf(fmt, *args): print(fmt % args if args else fmt, end="")',
+        'def figure(*args, **kwargs): plt.figure(figsize=(6.2, 3.0), dpi=130)',
+        'def hold(mode="on"): pass',
+        'def grid(mode="on"): plt.grid(str(mode).lower() != "off", alpha=0.35)',
+        'def xlabel(s): plt.xlabel(s)',
+        'def ylabel(s): plt.ylabel(s)',
+        'def title(s): plt.title(s)',
+        'def legend(*args): plt.legend(list(args))',
+        'def xlim(lim): plt.xlim(lim)',
+        'def ylim(lim): plt.ylim(lim)',
+        'def subplot(r, c, idx): plt.subplot(int(r), int(c), int(idx))',
+        'def _m_plot(*args):',
+        '    clean = []',
+        '    i = 0',
+        '    kw = {}',
+        '    while i < len(args):',
+        '        a = args[i]',
+        '        if isinstance(a, str) and a.lower() == "color" and i + 1 < len(args):',
+        '            kw["color"] = args[i+1]; i += 2; continue',
+        '        if isinstance(a, str) and a.lower() == "linewidth" and i + 1 < len(args):',
+        '            kw["lw"] = args[i+1]; i += 2; continue',
+        '        clean.append(a); i += 1',
+        '    plt.plot(*clean, **kw)',
+        'plot = _m_plot',
+        ''
+      ].join('\n');
+
+      const lines = String(matlabSrc || '').split('\n');
+      const outLines = [preamble];
+      let indent = 0;
+
+      for (let raw of lines) {
+        // Strip % comments outside strings
+        let line = '';
+        let inStr = false;
+        let strChar = '';
+        for (let i = 0; i < raw.length; i++) {
+          const ch = raw[i];
+          if (!inStr && (ch === "'" || ch === '"')) {
+            inStr = true; strChar = ch; line += ch;
+          } else if (inStr && ch === strChar) {
+            inStr = false; line += ch;
+          } else if (!inStr && ch === '%') {
+            break;
+          } else {
+            line += ch;
+          }
+        }
+        line = line.trim();
+        if (!line) continue;
+
+        // Split semicolon-separated statements on same line (outside brackets/strings)
+        const stmts = line.split(';').map(s => s.trim()).filter(Boolean);
+        for (let stmt of stmts) {
+          if (/^(clear|clc|close\s+all)\b/i.test(stmt)) continue;
+
+          if (/^end\b/.test(stmt)) {
+            indent = Math.max(0, indent - 1);
+            continue;
+          }
+          if (/^else\b/.test(stmt)) {
+            const pad = '    '.repeat(Math.max(0, indent - 1));
+            outLines.push(`${pad}else:`);
+            continue;
+          }
+          const elseifMatch = stmt.match(/^elseif\s+(.+)$/);
+          if (elseifMatch) {
+            const pad = '    '.repeat(Math.max(0, indent - 1));
+            outLines.push(`${pad}elif ${elseifMatch[1].replace(/~=/g, '!=').replace(/&&/g, ' and ').replace(/\|\|/g, ' or ')}:`);
+            continue;
+          }
+          const ifMatch = stmt.match(/^if\s+(.+)$/);
+          if (ifMatch) {
+            const pad = '    '.repeat(indent);
+            outLines.push(`${pad}if ${ifMatch[1].replace(/~=/g, '!=').replace(/&&/g, ' and ').replace(/\|\|/g, ' or ')}:`);
+            indent++;
+            continue;
+          }
+          const forMatch = stmt.match(/^for\s+([A-Za-z_]\w*)\s*=\s*([^:]+):([^:]+)(?::([^:]+))?$/);
+          if (forMatch) {
+            const [, v, a, b, c] = forMatch;
+            const pad = '    '.repeat(indent);
+            if (c !== undefined) {
+              outLines.push(`${pad}for ${v} in np.arange(${a}, (${c}) + (${b})*1e-9, ${b}):`);
+            } else {
+              outLines.push(`${pad}for ${v} in np.arange(${a}, (${b}) + 1):`);
+            }
+            indent++;
+            continue;
+          }
+
+          // Elementwise & power operators
+          let pyStmt = stmt
+            .replace(/\.\^/g, '**')
+            .replace(/\^/g, '**')
+            .replace(/\.\*/g, '*')
+            .replace(/\.\//g, '/')
+            .replace(/~=/g, '!=')
+            .replace(/&&/g, ' and ')
+            .replace(/\|\|/g, ' or ');
+
+          // Convert MATLAB array literals like [0.5 0 0] -> [0.5, 0, 0]
+          pyStmt = pyStmt.replace(/\[([^\[\]]+)\]/g, (_, inner) => {
+            if (inner.includes(',')) return `[${inner}]`;
+            const parts = inner.trim().split(/\s+/);
+            return parts.length > 1 ? `[${parts.join(', ')}]` : `[${inner}]`;
+          });
+
+          const pad = '    '.repeat(indent);
+          outLines.push(`${pad}${pyStmt}`);
+        }
+      }
+
+      outLines.push('\nplt.tight_layout()\nplt.show()');
+      return outLines.join('\n');
+    }
+
+    async function runLiveCodeCard(card, btnEl) {
       if (!card) return;
       const origLabel = btnEl ? btnEl.textContent : '▶ Run';
       if (btnEl) {
@@ -3469,7 +3912,12 @@ plt.show()`;
 
       try {
         const pyodide = await ensurePyodideLoaded();
-        pyodide.globals.set('__engnotes_user_code__', card.code || '');
+        const isMatlab = (card.language || 'Python').toUpperCase() === 'MATLAB';
+        const executableCode = isMatlab
+          ? transpileMatlabToPythonBridge(card.code || '')
+          : (card.code || '');
+
+        pyodide.globals.set('__engnotes_user_code__', executableCode);
         pyodide.globals.set('__engnotes_data_files_json__', JSON.stringify(card.dataFiles || []));
 
         const rawResultJson = await pyodide.runPythonAsync(`
@@ -3502,7 +3950,16 @@ _old_stdout = sys.stdout
 sys.stdout = _stdout_buf
 
 try:
-    exec(__engnotes_user_code__, {})
+    _exec_ns = {
+        "np": __import__("numpy"),
+        "scipy": __import__("scipy"),
+        "signal": __import__("scipy.signal", fromlist=["signal"]),
+        "linalg": __import__("scipy.linalg", fromlist=["linalg"]),
+        "ct": __import__("control"),
+        "control": __import__("control"),
+        "plt": plt
+    }
+    exec(__engnotes_user_code__, _exec_ns)
     if plt.get_fignums():
         _engnotes_capture_show()
 except Exception:
@@ -3523,7 +3980,7 @@ json.dumps({
         }
         saveNotebookToLocalStorage();
         renderActivePageSlides();
-        showToast('Python script executed');
+        showToast(isMatlab ? 'MATLAB/Octave script executed' : 'Python script executed');
       } catch (err) {
         console.error('Pyodide execution error:', err);
         card.outputText = 'Runtime Error: ' + (err && err.message ? err.message : String(err));
