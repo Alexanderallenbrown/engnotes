@@ -930,25 +930,146 @@
 
   <!-- Parametric Engineering SVG Diagram Modal -->
   <div id="svg-modal" class="modal-backdrop fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[100] hidden items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-        <h3 class="font-bold text-slate-900 text-sm">Insert Engineering Diagram (Vector SVG)</h3>
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
+        <div>
+          <h3 id="svg-modal-title" class="font-bold text-slate-900 text-sm">Interactive Engineering Vector SVG Studio</h3>
+          <p class="text-[11px] text-slate-500">Add engineering primitives, drag shapes to reposition, customize colors/labels, or start from a template</p>
+        </div>
         <button type="button" onclick="closeModal('svg-modal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer">✕</button>
       </div>
-      <div class="p-4 space-y-3 text-xs">
-        <div>
-          <label class="block font-semibold text-slate-700 mb-1">Diagram Template</label>
-          <select id="svg-template-select" onchange="updateSvgBuilderPreview()" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold">
-            <option value="fbd-beam">Simply Supported Beam &amp; Point Load (FBD)</option>
+
+      <!-- Studio Primitive Toolbar -->
+      <div class="px-4 py-2 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center gap-1.5 text-[11px] shrink-0">
+        <span class="font-bold text-slate-600 mr-1">Mech:</span>
+        <button type="button" onclick="addSvgPrimitive('arrow')" class="px-2 py-1 rounded bg-white hover:bg-red-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">↗ Vector</button>
+        <button type="button" onclick="addSvgPrimitive('line')" class="px-2 py-1 rounded bg-white hover:bg-red-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">╱ Line</button>
+        <button type="button" onclick="addSvgPrimitive('arc')" class="px-2 py-1 rounded bg-white hover:bg-red-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">⌒ Arc</button>
+        <button type="button" onclick="addSvgPrimitive('spring')" class="px-2 py-1 rounded bg-white hover:bg-red-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">⌇ Spring</button>
+        <button type="button" onclick="addSvgPrimitive('damper')" class="px-2 py-1 rounded bg-white hover:bg-red-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">⫿ Damper</button>
+        <button type="button" onclick="addSvgPrimitive('rect')" class="px-2 py-1 rounded bg-white hover:bg-red-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">▭ Box</button>
+        <button type="button" onclick="addSvgPrimitive('circle')" class="px-2 py-1 rounded bg-white hover:bg-red-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">◯ Circle</button>
+        <button type="button" onclick="addSvgPrimitive('pin')" class="px-2 py-1 rounded bg-white hover:bg-red-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">△ Pin</button>
+        <button type="button" onclick="addSvgPrimitive('roller')" class="px-2 py-1 rounded bg-white hover:bg-red-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">◬ Roller</button>
+        <button type="button" onclick="addSvgPrimitive('text')" class="px-2 py-1 rounded bg-white hover:bg-red-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">T Label</button>
+
+        <span class="font-bold text-slate-600 ml-1.5 mr-0.5">Elec:</span>
+        <button type="button" onclick="addSvgPrimitive('resistor')" class="px-2 py-1 rounded bg-white hover:bg-blue-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">∿ R</button>
+        <button type="button" onclick="addSvgPrimitive('capacitor')" class="px-2 py-1 rounded bg-white hover:bg-blue-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">⊣⊢ C</button>
+        <button type="button" onclick="addSvgPrimitive('inductor')" class="px-2 py-1 rounded bg-white hover:bg-blue-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">⏆ L</button>
+        <button type="button" onclick="addSvgPrimitive('vsource')" class="px-2 py-1 rounded bg-white hover:bg-blue-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">⊕ V</button>
+        <button type="button" onclick="addSvgPrimitive('ground')" class="px-2 py-1 rounded bg-white hover:bg-blue-50 border border-slate-300 font-semibold text-slate-800 cursor-pointer">⏚ GND</button>
+
+        <div class="ml-auto flex items-center gap-1.5">
+          <select id="svg-template-select" onchange="loadSvgTemplateIntoStudio(this.value)" class="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700">
+            <option value="">Load Template...</option>
+            <option value="fbd-beam">Simply Supported Beam (FBD)</option>
             <option value="spring-mass-damper">Mass-Spring-Damper System</option>
-            <option value="axes-2d">2D Coordinate Frame &amp; Vector Decomposition</option>
+            <option value="axes-2d">Coordinate System (2D/3D Axes)</option>
+            <option value="car-side">Car (Side View)</option>
+            <option value="car-top">Car (Top View)</option>
+            <option value="car-front">Car (Front View)</option>
+            <option value="moto-side">Motorcycle (Side View)</option>
+            <option value="moto-top">Motorcycle (Top View)</option>
+            <option value="moto-front">Motorcycle (Front View)</option>
+            <option value="roadway">Roadway (Laned / Curve)</option>
+            <option value="rlc-circuit">Series RLC Circuit</option>
+            <option value="blank">Clear Canvas</option>
           </select>
         </div>
-        <div id="svg-preview-box" class="w-full h-44 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center p-3"></div>
       </div>
-      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+
+      <!-- Main Studio Workspace: Interactive SVG Canvas + Inspector -->
+      <div class="grid grid-cols-1 md:grid-cols-3 flex-1 min-h-[340px] overflow-hidden">
+        <!-- Interactive Vector Canvas -->
+        <div class="md:col-span-2 p-4 bg-slate-50 flex flex-col items-center justify-center border-b md:border-b-0 md:border-r border-slate-200 relative">
+          <div id="svg-studio-stage" class="w-full h-[300px] bg-white rounded-xl border border-slate-300 shadow-inner overflow-hidden relative select-none" style="background-image: radial-gradient(#cbd5e1 1px, transparent 1px); background-size: 16px 16px;"></div>
+          <div class="w-full flex items-center justify-between text-[11px] text-slate-500 mt-2">
+            <span>Drag shape body to move • Drag amber control points to resize/rotate endpoints</span>
+            <button type="button" onclick="toggleSvgRawSourceEditor()" class="text-[#800000] font-semibold hover:underline cursor-pointer">Toggle Raw SVG Code</button>
+          </div>
+          <textarea id="svg-raw-code-textarea" rows="5" oninput="syncStudioFromRawSvg(this.value)" class="hidden w-full mt-2 rounded-lg border border-slate-300 p-2 font-mono text-[11px] text-slate-800 bg-white"></textarea>
+        </div>
+
+        <!-- Selected Element Inspector -->
+        <div class="p-4 bg-white overflow-y-auto space-y-3 text-xs">
+          <div class="font-bold text-slate-800 border-b border-slate-100 pb-1.5 flex items-center justify-between gap-1">
+            <span>Element Properties</span>
+            <div id="svg-layer-actions" class="hidden flex items-center gap-1">
+              <button type="button" onclick="moveSelectedSvgElement(1)" class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 hover:bg-slate-200 text-[10px] font-bold cursor-pointer" title="Bring Forward (Raise Layer)">↑ Raise</button>
+              <button type="button" onclick="moveSelectedSvgElement(-1)" class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 hover:bg-slate-200 text-[10px] font-bold cursor-pointer" title="Send Backward (Lower Layer)">↓ Lower</button>
+              <button id="svg-delete-elem-btn" type="button" onclick="deleteSelectedSvgElement()" class="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 text-[10px] font-bold cursor-pointer">Delete</button>
+            </div>
+          </div>
+          <div id="svg-inspector-empty" class="text-slate-400 text-[11px] py-6 text-center">
+            Click any shape, arc, spring, electrical element, or label on the diagram to edit its control points, layer order, or LaTeX text.
+          </div>
+          <div id="svg-inspector-fields" class="hidden space-y-2.5">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">X / X1</label>
+                <input id="svg-prop-x" type="number" step="5" oninput="updateSelectedSvgProp('x', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs font-mono" />
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Y / Y1</label>
+                <input id="svg-prop-y" type="number" step="5" oninput="updateSelectedSvgProp('y', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs font-mono" />
+              </div>
+            </div>
+            <div id="svg-prop-dim2-row" class="grid grid-cols-2 gap-2">
+              <div>
+                <label id="svg-prop-w-lbl" class="block text-[10px] font-bold text-slate-500 uppercase">Width / X2</label>
+                <input id="svg-prop-w" type="number" step="5" oninput="updateSelectedSvgProp('w', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs font-mono" />
+              </div>
+              <div>
+                <label id="svg-prop-h-lbl" class="block text-[10px] font-bold text-slate-500 uppercase">Height / Y2</label>
+                <input id="svg-prop-h" type="number" step="5" oninput="updateSelectedSvgProp('h', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs font-mono" />
+              </div>
+            </div>
+            <div id="svg-prop-rot-row">
+              <label class="block text-[10px] font-bold text-slate-500 uppercase">Rotation Angle (deg)</label>
+              <div class="flex items-center gap-2">
+                <input id="svg-prop-rot" type="number" step="5" value="0" oninput="updateSelectedSvgProp('rot', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs font-mono" />
+              </div>
+            </div>
+            <div id="svg-prop-text-row" class="hidden space-y-1.5">
+              <label class="block text-[10px] font-bold text-slate-500 uppercase">Label Text (Supports $LaTeX$)</label>
+              <input id="svg-prop-text" type="text" placeholder="e.g., $\theta$ or $F_1 = 100\text{ N}$" oninput="updateSelectedSvgProp('text', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs font-semibold" />
+            </div>
+            <div id="svg-prop-arc-row" class="hidden">
+              <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                <input id="svg-prop-arc-arrow" type="checkbox" onchange="updateSelectedSvgProp('arcArrow', this.checked)" class="accent-[#800000]" />
+                <span>Show Arrowhead on Arc (Angle / Rotation Arc)</span>
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Stroke / Color</label>
+                <div class="flex items-center gap-1 mt-0.5">
+                  <input id="svg-prop-stroke" type="color" value="#800000" oninput="updateSelectedSvgProp('stroke', this.value)" class="w-7 h-7 rounded border border-slate-300 cursor-pointer" />
+                  <button type="button" onclick="updateSelectedSvgProp('stroke', '#800000')" class="px-1.5 py-1 rounded bg-slate-100 text-[10px] font-bold text-[#800000] cursor-pointer">Maroon</button>
+                  <button type="button" onclick="updateSelectedSvgProp('stroke', '#0f172a')" class="px-1.5 py-1 rounded bg-slate-100 text-[10px] font-bold text-slate-900 cursor-pointer">Black</button>
+                </div>
+              </div>
+              <div>
+                <label class="block text-[10px] font-bold text-slate-500 uppercase">Stroke Width</label>
+                <input id="svg-prop-sw" type="number" min="1" max="12" step="0.5" value="3" oninput="updateSelectedSvgProp('sw', this.value)" class="w-full rounded border border-slate-300 px-2 py-1 text-xs font-mono mt-0.5" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 uppercase">Fill Color</label>
+              <div class="flex items-center gap-1.5 mt-0.5">
+                <input id="svg-prop-fill" type="color" value="#fdf2f2" oninput="updateSelectedSvgProp('fill', this.value)" class="w-7 h-7 rounded border border-slate-300 cursor-pointer" />
+                <button type="button" onclick="updateSelectedSvgProp('fill', 'none')" class="px-2 py-1 rounded bg-slate-100 text-[10px] font-semibold text-slate-700 cursor-pointer">Transparent</button>
+                <button type="button" onclick="updateSelectedSvgProp('fill', '#fdf2f2')" class="px-2 py-1 rounded bg-red-50 text-[10px] font-semibold text-[#800000] cursor-pointer">Soft Tint</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 shrink-0">
         <button type="button" onclick="closeModal('svg-modal')" class="px-4 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">Cancel</button>
-        <button type="button" onclick="insertSvgFigureToCanvas()" class="px-4 py-1.5 rounded-lg text-white text-xs font-bold cursor-pointer" style="background-color:#800000;">Insert Diagram</button>
+        <button id="svg-modal-save-btn" type="button" onclick="saveSvgStudioToCanvas()" class="px-4 py-1.5 rounded-lg text-white text-xs font-bold cursor-pointer" style="background-color:#800000;">Insert Diagram</button>
       </div>
     </div>
   </div>
@@ -1214,6 +1335,7 @@
       selectedCardId: null,
       croppingCardId: null,
       editingMarkdownCardId: null,
+      editingSvgCardId: null,
       pendingCodeOutputCardId: null,
       pendingCodeResourceCardId: null,
 
@@ -1880,14 +2002,26 @@
         actions.appendChild(editBtn);
       }
 
+      if (card.type === 'svg') {
+        const editSvgBtn = document.createElement('button');
+        editSvgBtn.type = 'button';
+        editSvgBtn.className = 'px-2 py-0.5 rounded bg-slate-100 hover:bg-red-50 text-[#800000] text-[10px] font-bold cursor-pointer';
+        editSvgBtn.textContent = '✎ Edit SVG';
+        editSvgBtn.onclick = (e) => {
+          e.stopPropagation();
+          openSvgBuilderModal(card);
+        };
+        actions.appendChild(editSvgBtn);
+      }
+
       if (card.type === 'code') {
         const langSel = document.createElement('select');
-        langSel.className = 'text-[10px] font-bold bg-slate-100 border border-slate-200 rounded px-1.5 py-0.5 text-slate-700 cursor-pointer';
-        ['Python', 'MATLAB', 'C++'].forEach(lang => {
+        langSel.className = 'rounded bg-slate-100 border border-slate-300 px-1.5 py-0.5 text-[10px] font-bold text-slate-800 cursor-pointer focus:outline-none';
+        ['Python', 'MATLAB', 'C++'].forEach(langOpt => {
           const opt = document.createElement('option');
-          opt.value = lang;
-          opt.textContent = lang;
-          if ((card.language || 'Python').toUpperCase() === lang.toUpperCase()) opt.selected = true;
+          opt.value = langOpt;
+          opt.textContent = langOpt;
+          if ((card.language || 'Python').toUpperCase() === langOpt.toUpperCase()) opt.selected = true;
           langSel.appendChild(opt);
         });
         langSel.onpointerdown = (e) => e.stopPropagation();
@@ -1895,8 +2029,7 @@
           const prevLang = card.language || 'Python';
           const nextLang = e.target.value;
           const prevDefault = getDefaultCodeTemplateForLanguage(prevLang).trim();
-          const currentCode = (card.code || '').trim();
-          if (!currentCode || currentCode === prevDefault) {
+          if (!card.code || card.code.trim() === prevDefault) {
             card.code = getDefaultCodeTemplateForLanguage(nextLang);
           }
           card.language = nextLang;
@@ -2089,7 +2222,14 @@
         const svgBox = document.createElement('div');
         svgBox.className = 'w-full h-full flex items-center justify-center p-2 bg-white';
         svgBox.innerHTML = card.svgMarkup || '';
+        svgBox.ondblclick = (e) => {
+          e.stopPropagation();
+          openSvgBuilderModal(card);
+        };
         body.appendChild(svgBox);
+        if (window.MathJax && window.MathJax.typesetPromise) {
+          setTimeout(() => window.MathJax.typesetPromise([svgBox]).catch(() => {}), 0);
+        }
       } else if (card.type === 'iframe') {
         const iframe = document.createElement('iframe');
         iframe.src = card.url || 'about:blank';
@@ -3055,7 +3195,7 @@ json.dumps({
     }
 
     /* -----------------------------------------------------------------------
-       12. IMAGES, PARAMETRIC SVG DIAGRAMS & SIMULATOR IFRAMES
+       12. IMAGES, INTERACTIVE VECTOR SVG STUDIO & SIMULATOR IFRAMES
        ----------------------------------------------------------------------- */
     function pasteImageFromClipboardButton() {
       const inp = document.getElementById('image-file-input');
@@ -3069,108 +3209,797 @@ json.dumps({
     }
 
     function readImageFileAndInsertCard(file) {
+      const sl = getTargetSlideForInsertion();
+      if (!sl || !file) return;
       const reader = new FileReader();
       reader.onload = () => {
         const dataUrl = String(reader.result || '');
         const probe = new Image();
         probe.onload = () => {
-          const sl = getTargetSlideForInsertion();
-          if (!sl) return;
           const maxW = 540;
-          const scale = probe.width > maxW ? (maxW / probe.width) : 1;
-          const w = Math.max(160, Math.round(probe.width * scale));
-          const h = Math.max(110, Math.round(probe.height * scale));
+          const scale = probe.naturalWidth > maxW ? (maxW / probe.naturalWidth) : 1;
+          const w = Math.max(160, Math.round(probe.naturalWidth * scale));
+          const h = Math.max(110, Math.round(probe.naturalHeight * scale));
           sl.cards.push({
             id: 'card-' + Date.now(),
             type: 'image',
-            title: file.name || 'Image',
+            title: file.name || 'Figure',
             src: dataUrl,
-            x: 80 + (sl.cards.length % 4) * 24,
-            y: 70 + (sl.cards.length % 4) * 24,
+            x: 80 + (sl.cards.length % 4) * 20,
+            y: 70 + (sl.cards.length % 4) * 20,
             w,
             h
           });
           saveNotebookToLocalStorage();
           renderActivePageSlides();
-          showToast('Inserted borderless image (click ✂ Crop to trim margins)');
+          showToast('Inserted image (click ✂ Crop to trim margins)');
         };
         probe.src = dataUrl;
       };
       reader.readAsDataURL(file);
     }
 
-    function getSvgTemplateMarkup(templateKey) {
+    const svgStudioState = {
+      items: [],
+      selectedIndex: -1,
+      rawSvgOverride: null
+    };
+
+    function getSvgTemplateItems(templateKey) {
       if (templateKey === 'spring-mass-damper') {
-        return `<svg viewBox="0 0 420 180" class="w-full h-full">
-          <rect x="20" y="30" width="14" height="120" fill="#334155" />
-          <path d="M34,60 L60,60 L70,42 L86,78 L102,42 L118,78 L134,42 L144,60 L180,60" fill="none" stroke="#800000" stroke-width="3"/>
-          <text x="95" y="32" font-size="14" font-weight="bold" fill="#800000">k</text>
-          <line x1="34" y1="120" x2="90" y2="120" stroke="#475569" stroke-width="3"/>
-          <rect x="90" y="106" width="38" height="28" fill="none" stroke="#475569" stroke-width="3"/>
-          <line x1="108" y1="111" x2="108" y2="129" stroke="#475569" stroke-width="3"/>
-          <line x1="108" y1="120" x2="180" y2="120" stroke="#475569" stroke-width="3"/>
-          <text x="102" y="98" font-size="14" font-weight="bold" fill="#475569">c</text>
-          <rect x="180" y="36" width="100" height="108" rx="10" fill="#fdf2f2" stroke="#800000" stroke-width="3"/>
-          <text x="223" y="96" font-size="20" font-weight="bold" fill="#800000">m</text>
-          <line x1="280" y1="90" x2="365" y2="90" stroke="#0f172a" stroke-width="3"/>
-          <polygon points="365,90 353,83 353,97" fill="#0f172a"/>
-          <text x="320" y="78" font-size="14" font-weight="bold" fill="#0f172a">F(t)</text>
-        </svg>`;
+        return [
+          { kind: 'rect', x: 24, y: 35, w: 14, h: 150, stroke: '#334155', fill: '#334155', sw: 2 },
+          { kind: 'spring', x1: 38, y1: 75, x2: 195, y2: 75, stroke: '#800000', sw: 3 },
+          { kind: 'text', x: 108, y: 46, text: 'k', stroke: '#800000', sw: 1 },
+          { kind: 'damper', x1: 38, y1: 145, x2: 195, y2: 145, stroke: '#475569', sw: 3 },
+          { kind: 'text', x: 108, y: 120, text: 'c', stroke: '#475569', sw: 1 },
+          { kind: 'rect', x: 195, y: 45, w: 110, h: 130, stroke: '#800000', fill: '#fdf2f2', sw: 3 },
+          { kind: 'text', x: 240, y: 116, text: 'm', stroke: '#800000', sw: 1 },
+          { kind: 'arrow', x1: 305, y1: 110, x2: 405, y2: 110, stroke: '#0f172a', sw: 3 },
+          { kind: 'text', x: 345, y: 94, text: 'F(t)', stroke: '#0f172a', sw: 1 }
+        ];
       }
       if (templateKey === 'axes-2d') {
-        return `<svg viewBox="0 0 360 220" class="w-full h-full">
-          <line x1="60" y1="180" x2="310" y2="180" stroke="#0f172a" stroke-width="2.5"/>
-          <polygon points="310,180 298,174 298,186" fill="#0f172a"/>
-          <line x1="60" y1="180" x2="60" y2="25" stroke="#0f172a" stroke-width="2.5"/>
-          <polygon points="60,25 54,37 66,37" fill="#0f172a"/>
-          <line x1="60" y1="180" x2="250" y2="65" stroke="#800000" stroke-width="3.5"/>
-          <polygon points="250,65 236,66 243,77" fill="#800000"/>
-          <line x1="250" y1="65" x2="250" y2="180" stroke="#94a3b8" stroke-dasharray="5 4" stroke-width="2"/>
-          <text x="150" y="108" font-size="16" font-weight="bold" fill="#800000">F</text>
-          <text x="115" y="168" font-size="14" font-weight="bold" fill="#334155">θ</text>
-          <text x="315" y="185" font-size="14" font-weight="bold">x</text>
-          <text x="55" y="18" font-size="14" font-weight="bold">y</text>
-        </svg>`;
+        return [
+          { kind: 'arrow', x1: 90, y1: 195, x2: 390, y2: 195, stroke: '#0f172a', sw: 2.5 },
+          { kind: 'arrow', x1: 90, y1: 195, x2: 90, y2: 24, stroke: '#0f172a', sw: 2.5 },
+          { kind: 'arrow', x1: 90, y1: 195, x2: 35, y2: 232, stroke: '#475569', sw: 2 },
+          { kind: 'arrow', x1: 90, y1: 195, x2: 305, y2: 75, stroke: '#800000', sw: 3.5 },
+          { kind: 'line', x1: 305, y1: 75, x2: 305, y2: 195, stroke: '#94a3b8', sw: 2 },
+          { kind: 'text', x: 190, y: 120, text: 'r / F', stroke: '#800000', sw: 1 },
+          { kind: 'text', x: 145, y: 182, text: 'θ', stroke: '#334155', sw: 1 },
+          { kind: 'text', x: 398, y: 200, text: 'X', stroke: '#0f172a', sw: 1 },
+          { kind: 'text', x: 84, y: 18, text: 'Y', stroke: '#0f172a', sw: 1 },
+          { kind: 'text', x: 20, y: 234, text: 'Z', stroke: '#475569', sw: 1 }
+        ];
       }
-      return `<svg viewBox="0 0 420 180" class="w-full h-full">
-        <line x1="50" y1="110" x2="370" y2="110" stroke="#0f172a" stroke-width="6" stroke-linecap="round"/>
-        <polygon points="50,113 36,140 64,140" fill="#475569"/>
-        <circle cx="370" cy="123" r="10" fill="none" stroke="#475569" stroke-width="3"/>
-        <line x1="210" y1="32" x2="210" y2="104" stroke="#800000" stroke-width="3.5"/>
-        <polygon points="210,106 203,92 217,92" fill="#800000"/>
-        <text x="220" y="55" font-size="16" font-weight="bold" fill="#800000">P</text>
-        <text x="125" y="135" font-size="13" fill="#475569">L / 2</text>
-        <text x="275" y="135" font-size="13" fill="#475569">L / 2</text>
-      </svg>`;
+      if (templateKey === 'car-side') {
+        return [
+          { kind: 'line', x1: 25, y1: 192, x2: 435, y2: 192, stroke: '#475569', sw: 3 },
+          { kind: 'rect', x: 75, y: 112, w: 300, h: 48, stroke: '#800000', fill: '#fdf2f2', sw: 3 },
+          { kind: 'rect', x: 145, y: 74, w: 150, h: 42, stroke: '#800000', fill: '#ffffff', sw: 2.5 },
+          { kind: 'circle', x: 135, y: 166, w: 50, h: 50, stroke: '#0f172a', fill: '#e2e8f0', sw: 4 },
+          { kind: 'circle', x: 315, y: 166, w: 50, h: 50, stroke: '#0f172a', fill: '#e2e8f0', sw: 4 },
+          { kind: 'circle', x: 225, y: 132, w: 14, h: 14, stroke: '#800000', fill: '#800000', sw: 2 },
+          { kind: 'text', x: 236, y: 137, text: 'CG', stroke: '#800000', sw: 1 },
+          { kind: 'arrow', x1: 375, y1: 135, x2: 438, y2: 135, stroke: '#0f172a', sw: 3 },
+          { kind: 'text', x: 395, y: 122, text: 'v_x', stroke: '#0f172a', sw: 1 }
+        ];
+      }
+      if (templateKey === 'car-top') {
+        return [
+          { kind: 'rect', x: 110, y: 70, w: 240, h: 100, stroke: '#800000', fill: '#fdf2f2', sw: 3 },
+          { kind: 'rect', x: 165, y: 80, w: 120, h: 80, stroke: '#800000', fill: '#ffffff', sw: 2 },
+          { kind: 'rect', x: 132, y: 54, w: 42, h: 14, stroke: '#0f172a', fill: '#334155', sw: 2 },
+          { kind: 'rect', x: 132, y: 172, w: 42, h: 14, stroke: '#0f172a', fill: '#334155', sw: 2 },
+          { kind: 'rect', x: 282, y: 54, w: 42, h: 14, stroke: '#0f172a', fill: '#334155', sw: 2, rot: -15 },
+          { kind: 'rect', x: 282, y: 172, w: 42, h: 14, stroke: '#0f172a', fill: '#334155', sw: 2, rot: -15 },
+          { kind: 'circle', x: 225, y: 120, w: 14, h: 14, stroke: '#800000', fill: '#800000', sw: 2 },
+          { kind: 'arrow', x1: 225, y1: 120, x2: 395, y2: 120, stroke: '#0f172a', sw: 2.5 },
+          { kind: 'text', x: 402, y: 125, text: 'x', stroke: '#0f172a', sw: 1 },
+          { kind: 'text', x: 332, y: 48, text: 'δ', stroke: '#800000', sw: 1 }
+        ];
+      }
+      if (templateKey === 'car-front') {
+        return [
+          { kind: 'line', x1: 60, y1: 198, x2: 400, y2: 198, stroke: '#475569', sw: 3 },
+          { kind: 'rect', x: 135, y: 98, w: 190, h: 66, stroke: '#800000', fill: '#fdf2f2', sw: 3 },
+          { kind: 'rect', x: 162, y: 58, w: 136, h: 42, stroke: '#800000', fill: '#ffffff', sw: 2.5 },
+          { kind: 'rect', x: 138, y: 158, w: 26, h: 38, stroke: '#0f172a', fill: '#334155', sw: 2 },
+          { kind: 'rect', x: 296, y: 158, w: 26, h: 38, stroke: '#0f172a', fill: '#334155', sw: 2 },
+          { kind: 'circle', x: 168, y: 132, w: 20, h: 20, stroke: '#d97706', fill: '#fef3c7', sw: 2 },
+          { kind: 'circle', x: 292, y: 132, w: 20, h: 20, stroke: '#d97706', fill: '#fef3c7', sw: 2 },
+          { kind: 'circle', x: 230, y: 130, w: 14, h: 14, stroke: '#800000', fill: '#800000', sw: 2 },
+          { kind: 'text', x: 242, y: 135, text: 'CG', stroke: '#800000', sw: 1 }
+        ];
+      }
+      if (templateKey === 'moto-side') {
+        return [
+          { kind: 'line', x1: 45, y1: 196, x2: 415, y2: 196, stroke: '#475569', sw: 3 },
+          { kind: 'circle', x: 125, y: 160, w: 68, h: 68, stroke: '#0f172a', fill: 'none', sw: 5 },
+          { kind: 'circle', x: 335, y: 160, w: 68, h: 68, stroke: '#0f172a', fill: 'none', sw: 5 },
+          { kind: 'line', x1: 125, y1: 160, x2: 215, y2: 112, stroke: '#800000', sw: 4 },
+          { kind: 'line', x1: 215, y1: 112, x2: 295, y2: 96, stroke: '#800000', sw: 5 },
+          { kind: 'line', x1: 295, y1: 96, x2: 335, y2: 160, stroke: '#475569', sw: 4 },
+          { kind: 'line', x1: 280, y1: 72, x2: 305, y2: 112, stroke: '#0f172a', sw: 3.5 },
+          { kind: 'circle', x: 230, y: 132, w: 14, h: 14, stroke: '#800000', fill: '#800000', sw: 2 },
+          { kind: 'text', x: 242, y: 136, text: 'CG', stroke: '#800000', sw: 1 }
+        ];
+      }
+      if (templateKey === 'moto-top') {
+        return [
+          { kind: 'rect', x: 100, y: 112, w: 48, h: 16, stroke: '#0f172a', fill: '#334155', sw: 2 },
+          { kind: 'rect', x: 300, y: 112, w: 48, h: 16, stroke: '#0f172a', fill: '#334155', sw: 2, rot: -12 },
+          { kind: 'rect', x: 148, y: 104, w: 152, h: 32, stroke: '#800000', fill: '#fdf2f2', sw: 3 },
+          { kind: 'line', x1: 292, y1: 72, x2: 292, y2: 168, stroke: '#0f172a', sw: 4 },
+          { kind: 'circle', x: 225, y: 120, w: 14, h: 14, stroke: '#800000', fill: '#800000', sw: 2 },
+          { kind: 'arrow', x1: 225, y1: 120, x2: 398, y2: 120, stroke: '#0f172a', sw: 2.5 },
+          { kind: 'text', x: 405, y: 125, text: 'x', stroke: '#0f172a', sw: 1 }
+        ];
+      }
+      if (templateKey === 'moto-front') {
+        return [
+          { kind: 'line', x1: 60, y1: 202, x2: 400, y2: 202, stroke: '#475569', sw: 3 },
+          { kind: 'line', x1: 230, y1: 202, x2: 230, y2: 42, stroke: '#94a3b8', sw: 2 },
+          { kind: 'rect', x: 218, y: 140, w: 24, h: 60, stroke: '#0f172a', fill: '#334155', sw: 2, rot: 18 },
+          { kind: 'rect', x: 210, y: 82, w: 56, h: 66, stroke: '#800000', fill: '#fdf2f2', sw: 3, rot: 18 },
+          { kind: 'line', x1: 192, y1: 78, x2: 292, y2: 110, stroke: '#0f172a', sw: 4 },
+          { kind: 'circle', x: 254, y: 112, w: 14, h: 14, stroke: '#800000', fill: '#800000', sw: 2 },
+          { kind: 'text', x: 266, y: 115, text: 'φ (Lean)', stroke: '#800000', sw: 1 }
+        ];
+      }
+      if (templateKey === 'roadway') {
+        return [
+          { kind: 'rect', x: 20, y: 55, w: 420, h: 130, stroke: '#334155', fill: '#f1f5f9', sw: 2 },
+          { kind: 'line', x1: 20, y1: 62, x2: 440, y2: 62, stroke: '#0f172a', sw: 4 },
+          { kind: 'line', x1: 20, y1: 178, x2: 440, y2: 178, stroke: '#0f172a', sw: 4 },
+          { kind: 'line', x1: 35, y1: 120, x2: 95, y2: 120, stroke: '#d97706', sw: 3.5 },
+          { kind: 'line', x1: 135, y1: 120, x2: 195, y2: 120, stroke: '#d97706', sw: 3.5 },
+          { kind: 'line', x1: 235, y1: 120, x2: 295, y2: 120, stroke: '#d97706', sw: 3.5 },
+          { kind: 'line', x1: 335, y1: 120, x2: 395, y2: 120, stroke: '#d97706', sw: 3.5 },
+          { kind: 'text', x: 185, y: 44, text: 'Roadway / Lane Frame', stroke: '#334155', sw: 1 }
+        ];
+      }
+      if (templateKey === 'rlc-circuit') {
+        return [
+          { kind: 'vsource', x1: 75, y1: 185, x2: 75, y2: 55, stroke: '#800000', sw: 3 },
+          { kind: 'text', x: 32, y: 125, text: 'V_in', stroke: '#800000', sw: 1 },
+          { kind: 'resistor', x1: 75, y1: 55, x2: 225, y2: 55, stroke: '#0f172a', sw: 3 },
+          { kind: 'text', x: 142, y: 36, text: 'R', stroke: '#0f172a', sw: 1 },
+          { kind: 'inductor', x1: 225, y1: 55, x2: 375, y2: 55, stroke: '#1d4ed8', sw: 3 },
+          { kind: 'text', x: 292, y: 36, text: 'L', stroke: '#1d4ed8', sw: 1 },
+          { kind: 'capacitor', x1: 375, y1: 55, x2: 375, y2: 185, stroke: '#047857', sw: 3 },
+          { kind: 'text', x: 394, y: 125, text: 'C', stroke: '#047857', sw: 1 },
+          { kind: 'line', x1: 75, y1: 185, x2: 375, y2: 185, stroke: '#0f172a', sw: 3 },
+          { kind: 'ground', x: 225, y: 185, stroke: '#0f172a', sw: 2.5 }
+        ];
+      }
+      if (templateKey === 'blank') {
+        return [];
+      }
+      // Default: Simply Supported Beam & Point Load (FBD)
+      return [
+        { kind: 'line', x1: 60, y1: 130, x2: 390, y2: 130, stroke: '#0f172a', sw: 6 },
+        { kind: 'pin', x: 60, y: 133, stroke: '#475569', fill: '#475569', sw: 2.5 },
+        { kind: 'roller', x: 390, y: 133, stroke: '#475569', fill: 'none', sw: 2.5 },
+        { kind: 'arrow', x1: 225, y1: 38, x2: 225, y2: 124, stroke: '#800000', sw: 3.5 },
+        { kind: 'text', x: 236, y: 68, text: 'P', stroke: '#800000', sw: 1 },
+        { kind: 'text', x: 132, y: 158, text: 'L / 2', stroke: '#475569', sw: 1 },
+        { kind: 'text', x: 292, y: 158, text: 'L / 2', stroke: '#475569', sw: 1 }
+      ];
     }
 
-    function openSvgBuilderModal() {
-      updateSvgBuilderPreview();
+    function renderOrientedTwoPointPath(x1, y1, x2, y2, localDrawFn) {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const angDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+      return `<g transform="translate(${x1.toFixed(1)}, ${y1.toFixed(1)}) rotate(${angDeg.toFixed(2)})">${localDrawFn(len)}</g>`;
+    }
+
+    function compileSvgItemsToMarkup(items) {
+      const parts = items.map(it => {
+        const stroke = it.stroke || '#0f172a';
+        const fill = it.fill || 'none';
+        const sw = it.sw || 3;
+        const rot = it.rot || 0;
+
+        if (it.kind === 'line') {
+          return `<line x1="${it.x1}" y1="${it.y1}" x2="${it.x2}" y2="${it.y2}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"/>`;
+        }
+        if (it.kind === 'arc') {
+          const cx = it.cx !== undefined ? it.cx : Math.round((it.x1 + it.x2) / 2);
+          const cy = it.cy !== undefined ? it.cy : Math.round((it.y1 + it.y2) / 2 - 40);
+          let arrowPoly = '';
+          if (it.arcArrow) {
+            const ang = Math.atan2(it.y2 - cy, it.x2 - cx);
+            const head = 10;
+            const p1x = (it.x2 - head * Math.cos(ang - Math.PI / 6)).toFixed(1);
+            const p1y = (it.y2 - head * Math.sin(ang - Math.PI / 6)).toFixed(1);
+            const p2x = (it.x2 - head * Math.cos(ang + Math.PI / 6)).toFixed(1);
+            const p2y = (it.y2 - head * Math.sin(ang + Math.PI / 6)).toFixed(1);
+            arrowPoly = `<polygon points="${it.x2},${it.y2} ${p1x},${p1y} ${p2x},${p2y}" fill="${stroke}"/>`;
+          }
+          return `<g><path d="M ${it.x1},${it.y1} Q ${cx},${cy} ${it.x2},${it.y2}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"/>${arrowPoly}</g>`;
+        }
+        if (it.kind === 'arrow') {
+          const dx = it.x2 - it.x1;
+          const dy = it.y2 - it.y1;
+          const ang = Math.atan2(dy, dx);
+          const head = 12;
+          const p1x = (it.x2 - head * Math.cos(ang - Math.PI / 6)).toFixed(1);
+          const p1y = (it.y2 - head * Math.sin(ang - Math.PI / 6)).toFixed(1);
+          const p2x = (it.x2 - head * Math.cos(ang + Math.PI / 6)).toFixed(1);
+          const p2y = (it.y2 - head * Math.sin(ang + Math.PI / 6)).toFixed(1);
+          return `<g><line x1="${it.x1}" y1="${it.y1}" x2="${it.x2}" y2="${it.y2}" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"/><polygon points="${it.x2},${it.y2} ${p1x},${p1y} ${p2x},${p2y}" fill="${stroke}"/></g>`;
+        }
+        if (it.kind === 'spring') {
+          return renderOrientedTwoPointPath(it.x1, it.y1, it.x2, it.y2, (len) => {
+            const lead = Math.min(24, len * 0.16);
+            const bodyLen = Math.max(10, len - lead * 2);
+            const coils = 6;
+            const step = bodyLen / coils;
+            let d = `M 0,0 L ${lead.toFixed(1)},0`;
+            for (let i = 0; i < coils; i++) {
+              const cx = lead + step * (i + 0.5);
+              const cy = (i % 2 === 0 ? -14 : 14);
+              d += ` L ${cx.toFixed(1)},${cy}`;
+            }
+            d += ` L ${(len - lead).toFixed(1)},0 L ${len.toFixed(1)},0`;
+            return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
+          });
+        }
+        if (it.kind === 'damper') {
+          return renderOrientedTwoPointPath(it.x1, it.y1, it.x2, it.y2, (len) => {
+            const mid = len / 2;
+            return `
+              <line x1="0" y1="0" x2="${(mid - 16).toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="${sw}"/>
+              <path d="M ${(mid + 14).toFixed(1)},-13 L ${(mid - 16).toFixed(1)},-13 L ${(mid - 16).toFixed(1)},13 L ${(mid + 14).toFixed(1)},13" fill="none" stroke="${stroke}" stroke-width="${sw}"/>
+              <line x1="${mid.toFixed(1)}" y1="-8" x2="${mid.toFixed(1)}" y2="8" stroke="${stroke}" stroke-width="${sw}"/>
+              <line x1="${mid.toFixed(1)}" y1="0" x2="${len.toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="${sw}"/>
+            `;
+          });
+        }
+        if (it.kind === 'resistor') {
+          return renderOrientedTwoPointPath(it.x1, it.y1, it.x2, it.y2, (len) => {
+            const lead = Math.min(26, len * 0.2);
+            const bodyLen = Math.max(12, len - lead * 2);
+            const peaks = 6;
+            const step = bodyLen / peaks;
+            let d = `M 0,0 L ${lead.toFixed(1)},0`;
+            for (let i = 0; i < peaks; i++) {
+              const cx = lead + step * (i + 0.5);
+              const cy = (i % 2 === 0 ? -11 : 11);
+              d += ` L ${cx.toFixed(1)},${cy}`;
+            }
+            d += ` L ${(len - lead).toFixed(1)},0 L ${len.toFixed(1)},0`;
+            return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
+          });
+        }
+        if (it.kind === 'capacitor') {
+          return renderOrientedTwoPointPath(it.x1, it.y1, it.x2, it.y2, (len) => {
+            const mid = len / 2;
+            return `
+              <line x1="0" y1="0" x2="${(mid - 6).toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="${sw}"/>
+              <line x1="${(mid - 6).toFixed(1)}" y1="-16" x2="${(mid - 6).toFixed(1)}" y2="16" stroke="${stroke}" stroke-width="${sw + 0.5}"/>
+              <line x1="${(mid + 6).toFixed(1)}" y1="-16" x2="${(mid + 6).toFixed(1)}" y2="16" stroke="${stroke}" stroke-width="${sw + 0.5}"/>
+              <line x1="${(mid + 6).toFixed(1)}" y1="0" x2="${len.toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="${sw}"/>
+            `;
+          });
+        }
+        if (it.kind === 'inductor') {
+          return renderOrientedTwoPointPath(it.x1, it.y1, it.x2, it.y2, (len) => {
+            const lead = Math.min(24, len * 0.18);
+            const bodyLen = Math.max(16, len - lead * 2);
+            const loops = 4;
+            const step = bodyLen / loops;
+            let d = `M 0,0 L ${lead.toFixed(1)},0`;
+            for (let i = 0; i < loops; i++) {
+              const xEnd = lead + step * (i + 1);
+              const r = (step / 2).toFixed(1);
+              d += ` A ${r},11 0 0 1 ${xEnd.toFixed(1)},0`;
+            }
+            d += ` L ${len.toFixed(1)},0`;
+            return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"/>`;
+          });
+        }
+        if (it.kind === 'vsource') {
+          return renderOrientedTwoPointPath(it.x1, it.y1, it.x2, it.y2, (len) => {
+            const mid = len / 2;
+            const r = 18;
+            return `
+              <line x1="0" y1="0" x2="${(mid - r).toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="${sw}"/>
+              <circle cx="${mid.toFixed(1)}" cy="0" r="${r}" stroke="${stroke}" fill="#ffffff" stroke-width="${sw}"/>
+              <line x1="${(mid + 4).toFixed(1)}" y1="0" x2="${(mid + 12).toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="2.2"/>
+              <line x1="${(mid + 8).toFixed(1)}" y1="-4" x2="${(mid + 8).toFixed(1)}" y2="4" stroke="${stroke}" stroke-width="2.2"/>
+              <line x1="${(mid - 8).toFixed(1)}" y1="-4" x2="${(mid - 8).toFixed(1)}" y2="4" stroke="${stroke}" stroke-width="2.2"/>
+              <line x1="${(mid + r).toFixed(1)}" y1="0" x2="${len.toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="${sw}"/>
+            `;
+          });
+        }
+        if (it.kind === 'rect') {
+          const cx = it.x + it.w / 2;
+          const cy = it.y + it.h / 2;
+          const tf = rot ? ` transform="rotate(${rot} ${cx} ${cy})"` : '';
+          return `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="6" stroke="${stroke}" fill="${fill}" stroke-width="${sw}"${tf}/>`;
+        }
+        if (it.kind === 'circle') {
+          const r = Math.max(8, Math.round((it.w || 50) / 2));
+          return `<circle cx="${it.x}" cy="${it.y}" r="${r}" stroke="${stroke}" fill="${fill}" stroke-width="${sw}"/>`;
+        }
+        if (it.kind === 'pin') {
+          const tf = rot ? ` transform="rotate(${rot} ${it.x} ${it.y})"` : '';
+          return `<polygon points="${it.x},${it.y} ${it.x - 14},${it.y + 26} ${it.x + 14},${it.y + 26}" stroke="${stroke}" fill="${fill === 'none' ? stroke : fill}" stroke-width="${sw}"${tf}/>`;
+        }
+        if (it.kind === 'roller') {
+          const tf = rot ? ` transform="rotate(${rot} ${it.x} ${it.y})"` : '';
+          return `<circle cx="${it.x}" cy="${it.y + 12}" r="11" stroke="${stroke}" fill="${fill}" stroke-width="${sw}"${tf}/>`;
+        }
+        if (it.kind === 'ground') {
+          const tf = rot ? ` transform="rotate(${rot} ${it.x} ${it.y})"` : '';
+          return `<g${tf}>
+            <line x1="${it.x}" y1="${it.y}" x2="${it.x}" y2="${it.y + 14}" stroke="${stroke}" stroke-width="${sw}"/>
+            <line x1="${it.x - 15}" y1="${it.y + 14}" x2="${it.x + 15}" y2="${it.y + 14}" stroke="${stroke}" stroke-width="${sw}"/>
+            <line x1="${it.x - 10}" y1="${it.y + 20}" x2="${it.x + 10}" y2="${it.y + 20}" stroke="${stroke}" stroke-width="${sw}"/>
+            <line x1="${it.x - 5}" y1="${it.y + 26}" x2="${it.x + 5}" y2="${it.y + 26}" stroke="${stroke}" stroke-width="${sw}"/>
+          </g>`;
+        }
+        if (it.kind === 'text') {
+          const rawTxt = String(it.text || 'Label');
+          const tf = rot ? ` transform="rotate(${rot} ${it.x} ${it.y})"` : '';
+          if (rawTxt.includes('$')) {
+            return `<g${tf}><foreignObject x="${it.x - 10}" y="${it.y - 20}" width="240" height="56"><div xmlns="http://www.w3.org/1999/xhtml" style="color:${stroke}; font-size:15px; font-weight:700; font-family:Inter, sans-serif; line-height:1.2; white-space:nowrap;">${escapeHtml(rawTxt)}</div></foreignObject></g>`;
+          }
+          return `<text x="${it.x}" y="${it.y}" font-size="16" font-weight="bold" font-family="Inter, sans-serif" fill="${stroke}"${tf}>${escapeHtml(rawTxt)}</text>`;
+        }
+        return '';
+      });
+      return `<svg viewBox="0 0 460 240" class="w-full h-full">${parts.join('')}</svg>`;
+    }
+
+    function openSvgBuilderModal(existingCard = null) {
+      appState.editingSvgCardId = existingCard ? existingCard.id : null;
+      svgStudioState.rawSvgOverride = null;
+
+      const titleEl = document.getElementById('svg-modal-title');
+      const saveBtn = document.getElementById('svg-modal-save-btn');
+      const tplSel = document.getElementById('svg-template-select');
+
+      if (existingCard) {
+        if (titleEl) titleEl.textContent = 'Edit Engineering Vector SVG Diagram';
+        if (saveBtn) saveBtn.textContent = 'Save Changes';
+        if (tplSel) tplSel.value = '';
+        if (Array.isArray(existingCard.svgItems) && existingCard.svgItems.length > 0) {
+          svgStudioState.items = JSON.parse(JSON.stringify(existingCard.svgItems));
+        } else {
+          svgStudioState.items = [];
+          svgStudioState.rawSvgOverride = existingCard.svgMarkup || '';
+        }
+      } else {
+        if (titleEl) titleEl.textContent = 'Interactive Engineering Vector SVG Studio';
+        if (saveBtn) saveBtn.textContent = 'Insert Diagram';
+        if (tplSel) tplSel.value = 'fbd-beam';
+        svgStudioState.items = getSvgTemplateItems('fbd-beam');
+      }
+
+      svgStudioState.selectedIndex = svgStudioState.items.length > 0 ? 0 : -1;
+      renderSvgStudioCanvas();
       openModal('svg-modal');
     }
 
-    function updateSvgBuilderPreview() {
-      const sel = document.getElementById('svg-template-select');
-      const box = document.getElementById('svg-preview-box');
-      if (sel && box) {
-        box.innerHTML = getSvgTemplateMarkup(sel.value);
+    function loadSvgTemplateIntoStudio(templateKey) {
+      if (!templateKey) return;
+      svgStudioState.rawSvgOverride = null;
+      svgStudioState.items = getSvgTemplateItems(templateKey);
+      svgStudioState.selectedIndex = svgStudioState.items.length > 0 ? 0 : -1;
+      renderSvgStudioCanvas();
+    }
+
+    function addSvgPrimitive(kind) {
+      svgStudioState.rawSvgOverride = null;
+      const offset = (svgStudioState.items.length % 5) * 14;
+      const defaults = {
+        arrow:     { kind: 'arrow',     x1: 120 + offset, y1: 160 + offset, x2: 240 + offset, y2: 90 + offset,  stroke: '#800000', sw: 3 },
+        line:      { kind: 'line',      x1: 100 + offset, y1: 120 + offset, x2: 280 + offset, y2: 120 + offset, stroke: '#0f172a', sw: 4 },
+        arc:       { kind: 'arc',       x1: 150 + offset, y1: 160 + offset, x2: 260 + offset, y2: 110 + offset, cx: 195 + offset, cy: 105 + offset, arcArrow: true, stroke: '#800000', sw: 2.5 },
+        spring:    { kind: 'spring',    x1: 90 + offset,  y1: 110 + offset, x2: 250 + offset, y2: 110 + offset, stroke: '#800000', sw: 3 },
+        damper:    { kind: 'damper',    x1: 90 + offset,  y1: 150 + offset, x2: 250 + offset, y2: 150 + offset, stroke: '#475569', sw: 3 },
+        resistor:  { kind: 'resistor',  x1: 90 + offset,  y1: 100 + offset, x2: 250 + offset, y2: 100 + offset, stroke: '#0f172a', sw: 3 },
+        capacitor: { kind: 'capacitor', x1: 110 + offset, y1: 130 + offset, x2: 250 + offset, y2: 130 + offset, stroke: '#047857', sw: 3 },
+        inductor:  { kind: 'inductor',  x1: 90 + offset,  y1: 160 + offset, x2: 250 + offset, y2: 160 + offset, stroke: '#1d4ed8', sw: 3 },
+        vsource:   { kind: 'vsource',   x1: 120 + offset, y1: 180 + offset, x2: 120 + offset, y2: 60 + offset,  stroke: '#800000', sw: 3 },
+        ground:    { kind: 'ground',    x: 220 + offset,  y: 175 + offset,  stroke: '#0f172a', sw: 2.5, rot: 0 },
+        rect:      { kind: 'rect',      x: 170 + offset,  y: 75 + offset,   w: 90, h: 70, stroke: '#800000', fill: '#fdf2f2', sw: 3, rot: 0 },
+        circle:    { kind: 'circle',    x: 220 + offset,  y: 120 + offset,  w: 56, h: 56, stroke: '#1d4ed8', fill: '#eff6ff', sw: 3 },
+        pin:       { kind: 'pin',       x: 120 + offset,  y: 140 + offset,  stroke: '#475569', fill: '#475569', sw: 2.5, rot: 0 },
+        roller:    { kind: 'roller',    x: 300 + offset,  y: 140 + offset,  stroke: '#475569', fill: 'none', sw: 2.5, rot: 0 },
+        text:      { kind: 'text',      x: 200 + offset,  y: 70 + offset,   text: 'F₁ = 100 N', stroke: '#800000', sw: 1, rot: 0 }
+      };
+      const item = defaults[kind];
+      if (!item) return;
+      svgStudioState.items.push(item);
+      svgStudioState.selectedIndex = svgStudioState.items.length - 1;
+      renderSvgStudioCanvas();
+    }
+
+    function renderSvgControlPointsOverlay(svgEl, item) {
+      if (!svgEl || !item) return;
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const overlayGroup = document.createElementNS(svgNS, 'g');
+      overlayGroup.dataset.controlOverlay = '1';
+
+      const makeHandle = (cx, cy, fillColor, cursorStyle, onDragDelta) => {
+        const c = document.createElementNS(svgNS, 'circle');
+        c.setAttribute('cx', String(cx));
+        c.setAttribute('cy', String(cy));
+        c.setAttribute('r', '6');
+        c.setAttribute('fill', fillColor);
+        c.setAttribute('stroke', '#ffffff');
+        c.setAttribute('stroke-width', '2');
+        c.style.cursor = cursorStyle;
+
+        c.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          const rect = svgEl.getBoundingClientRect();
+          let lastX = e.clientX;
+          let lastY = e.clientY;
+
+          const onMove = (ev) => {
+            const dx = Math.round(((ev.clientX - lastX) / rect.width) * 460);
+            const dy = Math.round(((ev.clientY - lastY) / rect.height) * 240);
+            lastX = ev.clientX;
+            lastY = ev.clientY;
+            onDragDelta(dx, dy, ev, rect);
+            renderSvgStudioCanvas();
+          };
+          const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        });
+
+        overlayGroup.appendChild(c);
+      };
+
+      // Two-endpoint elements: line, arrow, arc, spring, damper, resistor, capacitor, inductor, vsource
+      if ('x1' in item && 'x2' in item) {
+        if (item.kind === 'arc') {
+          const cx = item.cx !== undefined ? item.cx : Math.round((item.x1 + item.x2) / 2);
+          const cy = item.cy !== undefined ? item.cy : Math.round((item.y1 + item.y2) / 2 - 40);
+          item.cx = cx;
+          item.cy = cy;
+
+          const guide1 = document.createElementNS(svgNS, 'polyline');
+          guide1.setAttribute('points', `${item.x1},${item.y1} ${cx},${cy} ${item.x2},${item.y2}`);
+          guide1.setAttribute('fill', 'none');
+          guide1.setAttribute('stroke', '#94a3b8');
+          guide1.setAttribute('stroke-width', '1.2');
+          guide1.setAttribute('stroke-dasharray', '3 3');
+          guide1.style.pointerEvents = 'none';
+          overlayGroup.appendChild(guide1);
+
+          makeHandle(cx, cy, '#1d4ed8', 'move', (dx, dy) => {
+            item.cx += dx;
+            item.cy += dy;
+          });
+        } else {
+          const guide = document.createElementNS(svgNS, 'line');
+          guide.setAttribute('x1', String(item.x1));
+          guide.setAttribute('y1', String(item.y1));
+          guide.setAttribute('x2', String(item.x2));
+          guide.setAttribute('y2', String(item.y2));
+          guide.setAttribute('stroke', '#f59e0b');
+          guide.setAttribute('stroke-width', '1.5');
+          guide.setAttribute('stroke-dasharray', '4 3');
+          guide.style.pointerEvents = 'none';
+          overlayGroup.appendChild(guide);
+        }
+
+        makeHandle(item.x1, item.y1, '#f59e0b', 'crosshair', (dx, dy) => {
+          item.x1 += dx;
+          item.y1 += dy;
+          if (item.kind === 'arc') { item.cx += Math.round(dx / 2); item.cy += Math.round(dy / 2); }
+        });
+        makeHandle(item.x2, item.y2, '#800000', 'crosshair', (dx, dy) => {
+          item.x2 += dx;
+          item.y2 += dy;
+          if (item.kind === 'arc') { item.cx += Math.round(dx / 2); item.cy += Math.round(dy / 2); }
+        });
+      }
+      // Rectangular box: corner resize handle + top rotation knob
+      else if (item.kind === 'rect') {
+        const cx = item.x + item.w / 2;
+        const cy = item.y + item.h / 2;
+        makeHandle(item.x + item.w, item.y + item.h, '#f59e0b', 'nwse-resize', (dx, dy) => {
+          item.w = Math.max(12, item.w + dx);
+          item.h = Math.max(12, item.h + dy);
+        });
+        const rotKnobY = Math.max(10, item.y - 22);
+        const stem = document.createElementNS(svgNS, 'line');
+        stem.setAttribute('x1', String(cx));
+        stem.setAttribute('y1', String(item.y));
+        stem.setAttribute('x2', String(cx));
+        stem.setAttribute('y2', String(rotKnobY));
+        stem.setAttribute('stroke', '#1d4ed8');
+        stem.setAttribute('stroke-width', '1.5');
+        overlayGroup.appendChild(stem);
+
+        makeHandle(cx, rotKnobY, '#1d4ed8', 'grab', (_dx, _dy, ev, rect) => {
+          const px = ((ev.clientX - rect.left) / rect.width) * 460;
+          const py = ((ev.clientY - rect.top) / rect.height) * 240;
+          const deg = Math.round(((Math.atan2(py - cy, px - cx) * 180) / Math.PI) + 90);
+          item.rot = deg;
+        });
+      }
+      // Circle: radial resize handle
+      else if (item.kind === 'circle') {
+        const r = Math.max(8, Math.round((item.w || 50) / 2));
+        makeHandle(item.x + r, item.y, '#f59e0b', 'ew-resize', (dx) => {
+          const nextR = Math.max(6, r + dx);
+          item.w = nextR * 2;
+          item.h = nextR * 2;
+        });
+      }
+      // Single-point rotatable items: pin, roller, ground, text
+      else if ('x' in item && 'y' in item) {
+        const knobY = Math.max(10, item.y - 24);
+        makeHandle(item.x, knobY, '#1d4ed8', 'grab', (_dx, _dy, ev, rect) => {
+          const px = ((ev.clientX - rect.left) / rect.width) * 460;
+          const py = ((ev.clientY - rect.top) / rect.height) * 240;
+          item.rot = Math.round(((Math.atan2(py - item.y, px - item.x) * 180) / Math.PI) + 90);
+        });
+      }
+
+      svgEl.appendChild(overlayGroup);
+    }
+
+    function renderSvgStudioCanvas() {
+      const stage = document.getElementById('svg-studio-stage');
+      const rawTa = document.getElementById('svg-raw-code-textarea');
+      if (!stage) return;
+
+      const markup = svgStudioState.rawSvgOverride !== null
+        ? svgStudioState.rawSvgOverride
+        : compileSvgItemsToMarkup(svgStudioState.items);
+
+      stage.innerHTML = markup;
+      if (rawTa) rawTa.value = markup;
+
+      const svgEl = stage.querySelector('svg');
+      if (svgEl && svgStudioState.rawSvgOverride === null) {
+        const children = Array.from(svgEl.children);
+        children.forEach((child, idx) => {
+          child.style.cursor = 'move';
+          if (idx === svgStudioState.selectedIndex) {
+            child.style.filter = 'drop-shadow(0 0 3px rgba(245, 158, 11, 0.9))';
+          }
+          child.addEventListener('pointerdown', (e) => {
+            e.stopPropagation();
+            svgStudioState.selectedIndex = idx;
+            syncSvgInspectorPanel();
+
+            const rect = svgEl.getBoundingClientRect();
+            let lastX = e.clientX;
+            let lastY = e.clientY;
+            const item = svgStudioState.items[idx];
+
+            const onMove = (ev) => {
+              const dx = Math.round(((ev.clientX - lastX) / rect.width) * 460);
+              const dy = Math.round(((ev.clientY - lastY) / rect.height) * 240);
+              if (dx === 0 && dy === 0) return;
+              lastX = ev.clientX;
+              lastY = ev.clientY;
+
+              if ('x' in item) { item.x += dx; item.y += dy; }
+              if ('x1' in item) {
+                item.x1 += dx; item.y1 += dy; item.x2 += dx; item.y2 += dy;
+                if (item.kind === 'arc') { item.cx += dx; item.cy += dy; }
+              }
+              renderSvgStudioCanvas();
+            };
+            const onUp = () => {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+            };
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+          });
+        });
+
+        const selectedItem = svgStudioState.items[svgStudioState.selectedIndex];
+        if (selectedItem) {
+          renderSvgControlPointsOverlay(svgEl, selectedItem);
+        }
+      }
+
+      if (window.MathJax && window.MathJax.typesetPromise) {
+        window.MathJax.typesetPromise([stage]).catch(() => {});
+      }
+
+      syncSvgInspectorPanel();
+    }
+
+    function syncSvgInspectorPanel() {
+      const emptyBox = document.getElementById('svg-inspector-empty');
+      const fieldsBox = document.getElementById('svg-inspector-fields');
+      const layerActions = document.getElementById('svg-layer-actions');
+      const idx = svgStudioState.selectedIndex;
+      const item = svgStudioState.items[idx];
+
+      if (!item || svgStudioState.rawSvgOverride !== null) {
+        if (emptyBox) emptyBox.classList.remove('hidden');
+        if (fieldsBox) fieldsBox.classList.add('hidden');
+        if (layerActions) layerActions.classList.add('hidden');
+        return;
+      }
+
+      if (emptyBox) emptyBox.classList.add('hidden');
+      if (fieldsBox) fieldsBox.classList.remove('hidden');
+      if (layerActions) layerActions.classList.remove('hidden');
+
+      document.getElementById('svg-prop-x').value = 'x' in item ? item.x : item.x1;
+      document.getElementById('svg-prop-y').value = 'y' in item ? item.y : item.y1;
+
+      const dim2Row = document.getElementById('svg-prop-dim2-row');
+      const rotRow = document.getElementById('svg-prop-rot-row');
+      const textRow = document.getElementById('svg-prop-text-row');
+      const arcRow = document.getElementById('svg-prop-arc-row');
+
+      if ('x2' in item) {
+        dim2Row.classList.remove('hidden');
+        rotRow.classList.add('hidden');
+        document.getElementById('svg-prop-w-lbl').textContent = 'X2';
+        document.getElementById('svg-prop-h-lbl').textContent = 'Y2';
+        document.getElementById('svg-prop-w').value = item.x2;
+        document.getElementById('svg-prop-h').value = item.y2;
+      } else if ('w' in item) {
+        dim2Row.classList.remove('hidden');
+        rotRow.classList.toggle('hidden', item.kind === 'circle');
+        document.getElementById('svg-prop-w-lbl').textContent = item.kind === 'circle' ? 'Diameter' : 'Width';
+        document.getElementById('svg-prop-h-lbl').textContent = item.kind === 'circle' ? 'Diameter' : 'Height';
+        document.getElementById('svg-prop-w').value = item.w;
+        document.getElementById('svg-prop-h').value = item.h;
+      } else {
+        dim2Row.classList.add('hidden');
+        rotRow.classList.remove('hidden');
+      }
+
+      if (arcRow) {
+        arcRow.classList.toggle('hidden', item.kind !== 'arc');
+        const arcArrowChk = document.getElementById('svg-prop-arc-arrow');
+        if (arcArrowChk) arcArrowChk.checked = Boolean(item.arcArrow);
+      }
+
+      const rotInp = document.getElementById('svg-prop-rot');
+      if (rotInp) rotInp.value = item.rot || 0;
+
+      if (item.kind === 'text') {
+        textRow.classList.remove('hidden');
+        document.getElementById('svg-prop-text').value = item.text || '';
+      } else {
+        textRow.classList.add('hidden');
+      }
+
+      document.getElementById('svg-prop-stroke').value = item.stroke || '#0f172a';
+      document.getElementById('svg-prop-sw').value = item.sw || 3;
+      if (item.fill && item.fill !== 'none') {
+        document.getElementById('svg-prop-fill').value = item.fill;
       }
     }
 
-    function insertSvgFigureToCanvas() {
+    function updateSelectedSvgProp(prop, rawVal) {
+      const item = svgStudioState.items[svgStudioState.selectedIndex];
+      if (!item) return;
+      const num = parseFloat(rawVal);
+
+      if (prop === 'x' && !isNaN(num)) {
+        if ('x' in item) item.x = num;
+        else if ('x1' in item) item.x1 = num;
+      } else if (prop === 'y' && !isNaN(num)) {
+        if ('y' in item) item.y = num;
+        else if ('y1' in item) item.y1 = num;
+      } else if (prop === 'w' && !isNaN(num)) {
+        if ('x2' in item) item.x2 = num;
+        else if ('w' in item) {
+          item.w = Math.max(10, num);
+          if (item.kind === 'circle') item.h = item.w;
+        }
+      } else if (prop === 'h' && !isNaN(num)) {
+        if ('y2' in item) item.y2 = num;
+        else if ('h' in item) {
+          item.h = Math.max(10, num);
+          if (item.kind === 'circle') item.w = item.h;
+        }
+      } else if (prop === 'rot' && !isNaN(num)) {
+        item.rot = num;
+      } else if (prop === 'arcArrow') {
+        item.arcArrow = Boolean(rawVal);
+      } else if (prop === 'text') {
+        item.text = rawVal;
+      } else if (prop === 'stroke') {
+        item.stroke = rawVal;
+      } else if (prop === 'sw' && !isNaN(num)) {
+        item.sw = num;
+      } else if (prop === 'fill') {
+        item.fill = rawVal;
+      }
+      renderSvgStudioCanvas();
+    }
+
+    function moveSelectedSvgElement(delta) {
+      const idx = svgStudioState.selectedIndex;
+      if (idx < 0 || idx >= svgStudioState.items.length) return;
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= svgStudioState.items.length) return;
+      const [moved] = svgStudioState.items.splice(idx, 1);
+      svgStudioState.items.splice(targetIdx, 0, moved);
+      svgStudioState.selectedIndex = targetIdx;
+      renderSvgStudioCanvas();
+    }
+
+    function deleteSelectedSvgElement() {
+      if (svgStudioState.selectedIndex < 0) return;
+      svgStudioState.items.splice(svgStudioState.selectedIndex, 1);
+      svgStudioState.selectedIndex = svgStudioState.items.length - 1;
+      renderSvgStudioCanvas();
+    }
+
+    function toggleSvgRawSourceEditor() {
+      const ta = document.getElementById('svg-raw-code-textarea');
+      if (ta) ta.classList.toggle('hidden');
+    }
+
+    function syncStudioFromRawSvg(rawMarkup) {
+      svgStudioState.rawSvgOverride = rawMarkup;
+      const stage = document.getElementById('svg-studio-stage');
+      if (stage) stage.innerHTML = rawMarkup;
+      syncSvgInspectorPanel();
+    }
+
+    function saveSvgStudioToCanvas() {
       const sl = getTargetSlideForInsertion();
-      const sel = document.getElementById('svg-template-select');
-      if (!sl || !sel) return;
-      sl.cards.push({
-        id: 'card-' + Date.now(),
-        type: 'svg',
-        title: sel.options[sel.selectedIndex].text,
-        x: 90,
-        y: 80,
-        w: 440,
-        h: 220,
-        svgMarkup: getSvgTemplateMarkup(sel.value)
-      });
+      if (!sl) return;
+
+      const finalMarkup = svgStudioState.rawSvgOverride !== null
+        ? svgStudioState.rawSvgOverride
+        : compileSvgItemsToMarkup(svgStudioState.items);
+
+      if (appState.editingSvgCardId) {
+        const pg = getActivePage();
+        if (pg) {
+          for (const slide of pg.slides) {
+            const found = (slide.cards || []).find(c => c.id === appState.editingSvgCardId);
+            if (found) {
+              found.svgMarkup = finalMarkup;
+              found.svgItems = svgStudioState.rawSvgOverride === null
+                ? JSON.parse(JSON.stringify(svgStudioState.items))
+                : null;
+              break;
+            }
+          }
+        }
+        appState.editingSvgCardId = null;
+        showToast('Updated SVG diagram');
+      } else {
+        sl.cards.push({
+          id: 'card-' + Date.now(),
+          type: 'svg',
+          title: 'Engineering Diagram',
+          x: 90,
+          y: 80,
+          w: 460,
+          h: 240,
+          svgMarkup: finalMarkup,
+          svgItems: svgStudioState.rawSvgOverride === null
+            ? JSON.parse(JSON.stringify(svgStudioState.items))
+            : null
+        });
+        showToast('Inserted editable SVG diagram');
+      }
+
       saveNotebookToLocalStorage();
       renderActivePageSlides();
       closeModal('svg-modal');
