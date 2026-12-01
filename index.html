@@ -536,7 +536,7 @@
       box-shadow: 0 3px 10px rgba(128, 0, 0, 0.28);
     }
 
-    /* Course Notebook Drawer */
+    /* Course Notebook Drawer & Drag-and-Drop Indicators */
     #notebook-drawer {
       position: fixed;
       top: 52px;
@@ -555,6 +555,21 @@
     }
     #notebook-drawer.drawer-closed {
       transform: translateX(-105%);
+    }
+
+    .dnd-dragging {
+      opacity: 0.45;
+    }
+    .dnd-drop-before {
+      box-shadow: inset 0 3px 0 0 var(--laf-maroon) !important;
+    }
+    .dnd-drop-after {
+      box-shadow: inset 0 -3px 0 0 var(--laf-maroon) !important;
+    }
+    .dnd-drop-into {
+      outline: 2px dashed var(--laf-maroon) !important;
+      outline-offset: -2px;
+      background-color: var(--laf-maroon-soft) !important;
     }
 
     /* Presentation Mode Clean Chrome */
@@ -778,7 +793,7 @@
     <div id="notebook-tree-container" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
 
     <div class="p-2.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-[11px]">
-      <span class="text-slate-500 font-medium">15-Week Template</span>
+      <span class="text-slate-500 font-medium">Drag units or pages to organize</span>
       <button type="button" onclick="resetToDefaultSemesterTemplate()" class="text-[#800000] font-bold hover:underline cursor-pointer">Reset Template</button>
     </div>
   </aside>
@@ -1518,7 +1533,6 @@
 
     let idbSaveTimer = null;
     function saveNotebookToLocalStorage() {
-      // Debounced asynchronous IndexedDB write so stylus strokes and drags stay 60fps
       clearTimeout(idbSaveTimer);
       idbSaveTimer = setTimeout(async () => {
         try {
@@ -1530,7 +1544,6 @@
           }
         } catch (err) {
           console.warn('IndexedDB save warning:', err);
-          // Fallback to localStorage only if notebook is small enough (< 4.5 MB)
           try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(appState.notebook));
           } catch (_) {
@@ -1556,9 +1569,7 @@
           mergeManifestIntoNotebook(manifest, true);
           showToast(`Loaded course manifest: ${manifest.courseTitle || 'EngNotes'}`);
         }
-      } catch (_) {
-        // Silent fallback when running locally without a manifest file
-      }
+      } catch (_) {}
     }
 
     function ensureValidSelectionPointers() {
@@ -1602,7 +1613,6 @@
         let stored = await readNotebookFromIDB();
         let hadExistingData = Boolean(stored && Array.isArray(stored.sections) && stored.sections.length > 0);
 
-        // One-time automatic migration from legacy localStorage into IndexedDB
         if (!hadExistingData) {
           const legacyStored = loadLegacyNotebookFromLocalStorage();
           if (legacyStored) {
@@ -1641,8 +1651,86 @@
     }
 
     /* -----------------------------------------------------------------------
-       4. NOTEBOOK HIERARCHY HELPERS & SIDEBAR TREE RENDERER
+       4. NOTEBOOK HIERARCHY HELPERS, DRAG-AND-DROP & SIDEBAR TREE RENDERER
        ----------------------------------------------------------------------- */
+    const sidebarDndState = {
+      type: null,          // 'section' | 'page'
+      sectionId: null,
+      subsectionId: null,
+      pageId: null
+    };
+
+    function clearSidebarDndVisuals() {
+      document.querySelectorAll('#notebook-tree-container .dnd-dragging, #notebook-tree-container .dnd-drop-before, #notebook-tree-container .dnd-drop-after, #notebook-tree-container .dnd-drop-into')
+        .forEach(el => el.classList.remove('dnd-dragging', 'dnd-drop-before', 'dnd-drop-after', 'dnd-drop-into'));
+    }
+
+    function reorderSectionById(sourceSectionId, targetSectionId, placeAfter) {
+      const sections = appState.notebook.sections;
+      if (!Array.isArray(sections) || sourceSectionId === targetSectionId) return;
+      const fromIdx = sections.findIndex(s => s.id === sourceSectionId);
+      if (fromIdx === -1) return;
+
+      const [movedSec] = sections.splice(fromIdx, 1);
+      let toIdx = sections.findIndex(s => s.id === targetSectionId);
+      if (toIdx === -1) {
+        sections.push(movedSec);
+      } else {
+        if (placeAfter) toIdx += 1;
+        sections.splice(toIdx, 0, movedSec);
+      }
+
+      saveNotebookToLocalStorage();
+      renderNotebookTree();
+      showToast(`Moved unit "${movedSec.title}"`);
+    }
+
+    function movePageToLocation(sourceSecId, sourceSubId, pageId, targetSecId, targetSubId, targetPageId = null, placeAfter = false) {
+      const srcSec = appState.notebook.sections.find(s => s.id === sourceSecId);
+      const srcSub = srcSec && (srcSec.subsections || []).find(sb => sb.id === sourceSubId);
+      if (!srcSub || !Array.isArray(srcSub.pages)) return;
+
+      const srcIdx = srcSub.pages.findIndex(p => p.id === pageId);
+      if (srcIdx === -1) return;
+
+      const dstSec = appState.notebook.sections.find(s => s.id === targetSecId);
+      if (!dstSec) return;
+      dstSec.expanded = true;
+
+      if (!Array.isArray(dstSec.subsections) || dstSec.subsections.length === 0) {
+        dstSec.subsections = [{ id: 'sub-' + Date.now(), title: 'Notes', expanded: true, pages: [] }];
+      }
+      const dstSub = (targetSubId && dstSec.subsections.find(sb => sb.id === targetSubId)) || dstSec.subsections[0];
+      dstSub.expanded = true;
+      if (!Array.isArray(dstSub.pages)) dstSub.pages = [];
+
+      if (srcSub.id === dstSub.id && pageId === targetPageId) return;
+
+      const [movedPage] = srcSub.pages.splice(srcIdx, 1);
+      movedPage.updatedAt = Date.now();
+
+      if (targetPageId) {
+        let insertIdx = dstSub.pages.findIndex(p => p.id === targetPageId);
+        if (insertIdx === -1) {
+          dstSub.pages.push(movedPage);
+        } else {
+          if (placeAfter) insertIdx += 1;
+          dstSub.pages.splice(insertIdx, 0, movedPage);
+        }
+      } else {
+        dstSub.pages.push(movedPage);
+      }
+
+      if (appState.activePageId === movedPage.id) {
+        appState.activeSectionId = dstSec.id;
+        appState.activeSubsectionId = dstSub.id;
+      }
+
+      saveNotebookToLocalStorage();
+      renderNotebookTree();
+      showToast(`Moved "${movedPage.title}" to ${dstSec.title} (${dstSub.title})`);
+    }
+
     function getActiveSection() {
       return appState.notebook.sections.find(s => s.id === appState.activeSectionId) || appState.notebook.sections[0];
     }
@@ -1710,10 +1798,81 @@
 
       appState.notebook.sections.forEach(section => {
         const secWrap = document.createElement('div');
-        secWrap.className = 'rounded-xl border border-slate-200/80 overflow-hidden bg-white';
+        secWrap.className = 'rounded-xl border border-slate-200/80 overflow-hidden bg-white transition-shadow';
+
+        // Reorder Sections via Drag & Drop on secWrap
+        secWrap.addEventListener('dragover', (e) => {
+          if (sidebarDndState.type !== 'section' || sidebarDndState.sectionId === section.id) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'move';
+          const rect = secWrap.getBoundingClientRect();
+          const placeAfter = (e.clientY - rect.top) > rect.height / 2;
+          secWrap.classList.toggle('dnd-drop-after', placeAfter);
+          secWrap.classList.toggle('dnd-drop-before', !placeAfter);
+        });
+
+        secWrap.addEventListener('dragleave', (e) => {
+          if (!secWrap.contains(e.relatedTarget)) {
+            secWrap.classList.remove('dnd-drop-before', 'dnd-drop-after');
+          }
+        });
+
+        secWrap.addEventListener('drop', (e) => {
+          if (sidebarDndState.type !== 'section' || sidebarDndState.sectionId === section.id) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const rect = secWrap.getBoundingClientRect();
+          const placeAfter = (e.clientY - rect.top) > rect.height / 2;
+          const srcSecId = sidebarDndState.sectionId;
+          clearSidebarDndVisuals();
+          reorderSectionById(srcSecId, section.id, placeAfter);
+        });
 
         const secHeader = document.createElement('div');
         secHeader.className = 'group px-2.5 py-2 flex items-center justify-between bg-slate-50/90 hover:bg-slate-100 cursor-pointer';
+        secHeader.draggable = true;
+
+        secHeader.addEventListener('dragstart', (e) => {
+          e.stopPropagation();
+          sidebarDndState.type = 'section';
+          sidebarDndState.sectionId = section.id;
+          sidebarDndState.subsectionId = null;
+          sidebarDndState.pageId = null;
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', `section:${section.id}`);
+          secWrap.classList.add('dnd-dragging');
+        });
+
+        secHeader.addEventListener('dragend', () => {
+          sidebarDndState.type = null;
+          clearSidebarDndVisuals();
+        });
+
+        // Allow dropping a notebook page directly onto a Section header (expands & appends to first subsection)
+        secHeader.addEventListener('dragover', (e) => {
+          if (sidebarDndState.type !== 'page') return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = 'move';
+          secHeader.classList.add('dnd-drop-into');
+        });
+
+        secHeader.addEventListener('dragleave', (e) => {
+          if (!secHeader.contains(e.relatedTarget)) {
+            secHeader.classList.remove('dnd-drop-into');
+          }
+        });
+
+        secHeader.addEventListener('drop', (e) => {
+          if (sidebarDndState.type !== 'page') return;
+          e.preventDefault();
+          e.stopPropagation();
+          const { sectionId: srcSecId, subsectionId: srcSubId, pageId } = sidebarDndState;
+          const targetSubId = (section.subsections && section.subsections[0] && section.subsections[0].id) || null;
+          clearSidebarDndVisuals();
+          movePageToLocation(srcSecId, srcSubId, pageId, section.id, targetSubId, null, false);
+        });
+
         secHeader.onclick = () => {
           section.expanded = !section.expanded;
           saveNotebookToLocalStorage();
@@ -1721,13 +1880,20 @@
         };
 
         const left = document.createElement('div');
-        left.className = 'flex items-center gap-2 min-w-0';
+        left.className = 'flex items-center gap-1.5 min-w-0';
+
+        const dragGrip = document.createElement('span');
+        dragGrip.className = 'text-[11px] font-extrabold text-slate-300 group-hover:text-slate-500 cursor-grab shrink-0 tracking-tighter';
+        dragGrip.textContent = '⋮⋮';
+        dragGrip.title = 'Drag to reorder unit';
+
         const dot = document.createElement('span');
         dot.className = 'w-2.5 h-2.5 rounded-full shrink-0';
         dot.style.backgroundColor = section.color || '#800000';
         const titleSpan = document.createElement('span');
         titleSpan.className = 'text-xs font-bold text-slate-800 truncate';
         titleSpan.textContent = section.title;
+        left.appendChild(dragGrip);
         left.appendChild(dot);
         left.appendChild(titleSpan);
 
@@ -1768,7 +1934,31 @@
 
           (section.subsections || []).forEach(sub => {
             const subHeader = document.createElement('div');
-            subHeader.className = 'group flex items-center justify-between px-2 pt-1';
+            subHeader.className = 'group flex items-center justify-between px-2 pt-1 pb-0.5 rounded-md transition-colors';
+
+            // Allow dropping a notebook page directly onto a Subsection header
+            subHeader.addEventListener('dragover', (e) => {
+              if (sidebarDndState.type !== 'page') return;
+              e.preventDefault();
+              e.stopPropagation();
+              e.dataTransfer.dropEffect = 'move';
+              subHeader.classList.add('dnd-drop-into');
+            });
+
+            subHeader.addEventListener('dragleave', (e) => {
+              if (!subHeader.contains(e.relatedTarget)) {
+                subHeader.classList.remove('dnd-drop-into');
+              }
+            });
+
+            subHeader.addEventListener('drop', (e) => {
+              if (sidebarDndState.type !== 'page') return;
+              e.preventDefault();
+              e.stopPropagation();
+              const { sectionId: srcSecId, subsectionId: srcSubId, pageId } = sidebarDndState;
+              clearSidebarDndVisuals();
+              movePageToLocation(srcSecId, srcSubId, pageId, section.id, sub.id, null, false);
+            });
 
             const subLabel = document.createElement('span');
             subLabel.className = 'text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate';
@@ -1792,17 +1982,69 @@
               const isSelected = page.id === appState.activePageId;
               const isPrivate = page.published === false;
               const row = document.createElement('div');
-              row.className = `group flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition ${
+              row.className = `group flex items-center justify-between px-2 py-1.5 rounded-lg text-xs cursor-pointer transition ${
                 isSelected
                   ? 'font-bold text-[#800000] border-l-4 border-[#800000] bg-[#fdf2f2]'
                   : isPrivate
                     ? 'text-slate-600 bg-amber-50/40 hover:bg-amber-50 font-medium'
                     : 'text-slate-700 hover:bg-slate-50 font-medium'
               }`;
+              row.draggable = true;
+
+              row.addEventListener('dragstart', (e) => {
+                e.stopPropagation();
+                sidebarDndState.type = 'page';
+                sidebarDndState.sectionId = section.id;
+                sidebarDndState.subsectionId = sub.id;
+                sidebarDndState.pageId = page.id;
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', `page:${page.id}`);
+                row.classList.add('dnd-dragging');
+              });
+
+              row.addEventListener('dragend', () => {
+                sidebarDndState.type = null;
+                clearSidebarDndVisuals();
+              });
+
+              row.addEventListener('dragover', (e) => {
+                if (sidebarDndState.type !== 'page' || sidebarDndState.pageId === page.id) return;
+                e.preventDefault();
+                e.stopPropagation();
+                e.dataTransfer.dropEffect = 'move';
+                const rect = row.getBoundingClientRect();
+                const placeAfter = (e.clientY - rect.top) > rect.height / 2;
+                row.classList.toggle('dnd-drop-after', placeAfter);
+                row.classList.toggle('dnd-drop-before', !placeAfter);
+              });
+
+              row.addEventListener('dragleave', (e) => {
+                if (!row.contains(e.relatedTarget)) {
+                  row.classList.remove('dnd-drop-before', 'dnd-drop-after');
+                }
+              });
+
+              row.addEventListener('drop', (e) => {
+                if (sidebarDndState.type !== 'page' || sidebarDndState.pageId === page.id) return;
+                e.preventDefault();
+                e.stopPropagation();
+                const rect = row.getBoundingClientRect();
+                const placeAfter = (e.clientY - rect.top) > rect.height / 2;
+                const { sectionId: srcSecId, subsectionId: srcSubId, pageId: draggedPageId } = sidebarDndState;
+                clearSidebarDndVisuals();
+                movePageToLocation(srcSecId, srcSubId, draggedPageId, section.id, sub.id, page.id, placeAfter);
+              });
+
               row.onclick = () => selectNotebookPage(section.id, sub.id, page.id);
 
               const titleWrap = document.createElement('div');
               titleWrap.className = 'flex items-center gap-1.5 min-w-0 pr-1';
+
+              const pgGrip = document.createElement('span');
+              pgGrip.className = 'text-[10px] font-extrabold text-slate-300 group-hover:text-slate-500 cursor-grab shrink-0 tracking-tighter';
+              pgGrip.textContent = '⋮⋮';
+              pgGrip.title = 'Drag page to reorder or move to another unit';
+              titleWrap.appendChild(pgGrip);
 
               if (isPrivate) {
                 const lockBadge = document.createElement('span');
@@ -2289,7 +2531,6 @@
         stage.appendChild(sheet);
       });
 
-      // Trigger Prism.js syntax highlighting & MathJax typesetting
       if (window.Prism) {
         try { Prism.highlightAllUnder(stage); } catch (_) {}
       }
@@ -2322,9 +2563,6 @@
         }
       });
 
-      // ---------------------------------------------------------------------
-      // A. SEAMLESS BORDERLESS IMAGE CARD (WITH INTERACTIVE CROP TOOL)
-      // ---------------------------------------------------------------------
       if (card.type === 'image') {
         const pill = document.createElement('div');
         pill.className = 'image-floating-pill no-print';
@@ -2393,9 +2631,6 @@
         return el;
       }
 
-      // ---------------------------------------------------------------------
-      // B. AUTO-HIDING HEADER BAR FOR MARKDOWN, CODE, SVG, IFRAME CARDS
-      // ---------------------------------------------------------------------
       const header = document.createElement('div');
       header.className = 'card-header-bar no-print';
 
@@ -2569,9 +2804,6 @@
       attachCardDragBehavior(header, el, card);
       el.appendChild(header);
 
-      // ---------------------------------------------------------------------
-      // C. CARD BODY BY TYPE
-      // ---------------------------------------------------------------------
       const body = document.createElement('div');
       body.className = 'card-body flex flex-col';
 
@@ -2635,7 +2867,6 @@
           body.appendChild(collapsedBanner);
         }
 
-        // Persistent Attached Data Files Bar
         if (Array.isArray(card.dataFiles) && card.dataFiles.length > 0) {
           const resBar = document.createElement('div');
           resBar.className = 'flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 bg-slate-900 border-t border-slate-800 text-[10px] shrink-0';
@@ -2670,7 +2901,6 @@
           body.appendChild(resBar);
         }
 
-        // Captured Stdout Console Drawer
         if (card.outputText) {
           const outConsole = document.createElement('div');
           outConsole.className = 'px-3 py-2 bg-slate-950 text-emerald-300 font-mono text-[11px] border-t border-slate-800 max-h-24 overflow-y-auto whitespace-pre-wrap shrink-0';
@@ -2678,7 +2908,6 @@
           body.appendChild(outConsole);
         }
 
-        // Captured Matplotlib / Attached Plot PNG
         if (card.outputImage) {
           const outWrap = document.createElement('div');
           outWrap.className = `relative bg-white ${card.hideInput ? 'flex-1' : 'border-t border-slate-200'} p-2 flex items-center justify-center shrink-0 overflow-hidden`;
@@ -3044,7 +3273,6 @@
       svg.addEventListener('pointerdown', (e) => {
         if (!isInkToolActive() || appState.isPinching) return;
         if (appState.penOnlyMode && e.pointerType === 'touch') return;
-        // Let two-finger touch gestures bubble up to the viewport pinch-to-zoom handler
         if (e.pointerType === 'touch' && !e.isPrimary) {
           if (currentPathEl) currentPathEl.remove();
           if (lassoPolyEl) lassoPolyEl.remove();
@@ -3058,7 +3286,6 @@
         e.preventDefault();
         svg.setPointerCapture(e.pointerId);
 
-        // Surface Pen / S Pen barrel button or tail eraser detection
         const isHardwareEraser = (e.buttons === 32 || e.buttons === 2 || e.button === 5 || e.button === 2);
         const effectiveTool = isHardwareEraser ? 'eraser' : appState.tool;
 
@@ -3341,8 +3568,6 @@
       let panning = false;
       let startX = 0, startY = 0, origPanX = 0, origPanY = 0;
 
-      // Track active touch points in capture phase so two-finger pinch-to-zoom works
-      // anywhere on the canvas (over cards, slides, or background) on phones & tablets
       const activeTouches = new Map();
       let pinchStartDist = 0;
       let pinchStartZoom = 1;
@@ -3391,7 +3616,6 @@
             const nextZoom = Math.min(3.5, Math.max(0.22, pinchStartZoom * scaleFactor));
             const ratio = nextZoom / pinchStartZoom;
 
-            // Zoom smoothly around the pinch center + follow two-finger pan
             appState.panX = m.midX - (pinchStartMidX - pinchStartPanX) * ratio;
             appState.panY = m.midY - (pinchStartMidY - pinchStartPanY) * ratio;
             appState.zoom = nextZoom;
@@ -3527,7 +3751,6 @@
         e.stopPropagation();
         e.preventDefault();
         const rect = bar.getBoundingClientRect();
-        // Switch from centered translateX(-50%) to explicit viewport coordinates
         bar.style.left = `${rect.left}px`;
         bar.style.top = `${rect.top}px`;
         bar.style.bottom = 'auto';
@@ -3709,7 +3932,6 @@ plt.show()`;
         });
         await pyodide.loadPackage(['numpy', 'scipy', 'matplotlib']);
 
-        // Bootstrap built-in `control` module (MATLAB Control System Toolbox / python-control compatible)
         await pyodide.runPythonAsync(`
 import sys, types
 import numpy as np
@@ -4518,69 +4740,73 @@ json.dumps({
         }
         if (it.kind === 'spring') {
           return renderOrientedTwoPointPath(it.x1, it.y1, it.x2, it.y2, (len) => {
-            const lead = Math.min(24, len * 0.16);
-            const bodyLen = Math.max(10, len - lead * 2);
+            const lead = Math.min(20, len * 0.16);
+            const body = Math.max(12, len - 2 * lead);
             const coils = 6;
-            const step = bodyLen / coils;
+            const step = body / (coils * 2);
             let d = `M 0,0 L ${lead.toFixed(1)},0`;
-            for (let i = 0; i < coils; i++) {
-              const cx = lead + step * (i + 0.5);
-              const cy = (i % 2 === 0 ? -14 : 14);
-              d += ` L ${cx.toFixed(1)},${cy}`;
+            for (let i = 0; i < coils * 2; i++) {
+              const px = lead + (i + 0.5) * step;
+              const py = (i % 2 === 0) ? -12 : 12;
+              d += ` L ${px.toFixed(1)},${py}`;
             }
-            d += ` L ${(len - lead).toFixed(1)},0 L ${len.toFixed(1)},0`;
+            d += ` L ${(lead + body).toFixed(1)},0 L ${len.toFixed(1)},0`;
             return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
           });
         }
         if (it.kind === 'damper') {
           return renderOrientedTwoPointPath(it.x1, it.y1, it.x2, it.y2, (len) => {
             const mid = len / 2;
-            return `
-              <line x1="0" y1="0" x2="${(mid - 16).toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="${sw}"/>
-              <path d="M ${(mid + 14).toFixed(1)},-13 L ${(mid - 16).toFixed(1)},-13 L ${(mid - 16).toFixed(1)},13 L ${(mid + 14).toFixed(1)},13" fill="none" stroke="${stroke}" stroke-width="${sw}"/>
-              <line x1="${mid.toFixed(1)}" y1="-8" x2="${mid.toFixed(1)}" y2="8" stroke="${stroke}" stroke-width="${sw}"/>
-              <line x1="${mid.toFixed(1)}" y1="0" x2="${len.toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="${sw}"/>
-            `;
+            const boxW = Math.min(38, len * 0.35);
+            const xStart = mid - boxW / 2;
+            const xEnd = mid + boxW / 2;
+            return `<g stroke="${stroke}" stroke-width="${sw}" fill="none" stroke-linecap="round">
+              <line x1="0" y1="0" x2="${mid.toFixed(1)}" y2="0"/>
+              <line x1="${mid.toFixed(1)}" y1="-10" x2="${mid.toFixed(1)}" y2="10"/>
+              <polyline points="${xStart.toFixed(1)},-14 ${xEnd.toFixed(1)},-14 ${xEnd.toFixed(1)},14 ${xStart.toFixed(1)},14"/>
+              <line x1="${xEnd.toFixed(1)}" y1="0" x2="${len.toFixed(1)}" y2="0"/>
+            </g>`;
           });
         }
         if (it.kind === 'resistor') {
           return renderOrientedTwoPointPath(it.x1, it.y1, it.x2, it.y2, (len) => {
-            const lead = Math.min(26, len * 0.2);
-            const bodyLen = Math.max(12, len - lead * 2);
+            const lead = Math.min(24, len * 0.2);
+            const body = Math.max(16, len - 2 * lead);
             const peaks = 6;
-            const step = bodyLen / peaks;
+            const step = body / peaks;
             let d = `M 0,0 L ${lead.toFixed(1)},0`;
             for (let i = 0; i < peaks; i++) {
-              const cx = lead + step * (i + 0.5);
-              const cy = (i % 2 === 0 ? -11 : 11);
-              d += ` L ${cx.toFixed(1)},${cy}`;
+              const px = lead + (i + 0.5) * step;
+              const py = (i % 2 === 0) ? -10 : 10;
+              d += ` L ${px.toFixed(1)},${py}`;
             }
-            d += ` L ${(len - lead).toFixed(1)},0 L ${len.toFixed(1)},0`;
+            d += ` L ${(lead + body).toFixed(1)},0 L ${len.toFixed(1)},0`;
             return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>`;
           });
         }
         if (it.kind === 'capacitor') {
           return renderOrientedTwoPointPath(it.x1, it.y1, it.x2, it.y2, (len) => {
-            const mid = len / 2;
-            return `
-              <line x1="0" y1="0" x2="${(mid - 6).toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="${sw}"/>
-              <line x1="${(mid - 6).toFixed(1)}" y1="-16" x2="${(mid - 6).toFixed(1)}" y2="16" stroke="${stroke}" stroke-width="${sw + 0.5}"/>
-              <line x1="${(mid + 6).toFixed(1)}" y1="-16" x2="${(mid + 6).toFixed(1)}" y2="16" stroke="${stroke}" stroke-width="${sw + 0.5}"/>
-              <line x1="${(mid + 6).toFixed(1)}" y1="0" x2="${len.toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="${sw}"/>
-            `;
+            const g = 7;
+            const m1 = len / 2 - g;
+            const m2 = len / 2 + g;
+            return `<g stroke="${stroke}" stroke-width="${sw}" fill="none" stroke-linecap="round">
+              <line x1="0" y1="0" x2="${m1.toFixed(1)}" y2="0"/>
+              <line x1="${m1.toFixed(1)}" y1="-16" x2="${m1.toFixed(1)}" y2="16"/>
+              <line x1="${m2.toFixed(1)}" y1="-16" x2="${m2.toFixed(1)}" y2="16"/>
+              <line x1="${m2.toFixed(1)}" y1="0" x2="${len.toFixed(1)}" y2="0"/>
+            </g>`;
           });
         }
         if (it.kind === 'inductor') {
           return renderOrientedTwoPointPath(it.x1, it.y1, it.x2, it.y2, (len) => {
-            const lead = Math.min(24, len * 0.18);
-            const bodyLen = Math.max(16, len - lead * 2);
+            const lead = Math.min(22, len * 0.18);
+            const body = Math.max(20, len - 2 * lead);
             const loops = 4;
-            const step = bodyLen / loops;
+            const r = body / (loops * 2);
             let d = `M 0,0 L ${lead.toFixed(1)},0`;
             for (let i = 0; i < loops; i++) {
-              const xEnd = lead + step * (i + 1);
-              const r = (step / 2).toFixed(1);
-              d += ` A ${r},11 0 0 1 ${xEnd.toFixed(1)},0`;
+              const xEnd = lead + (i + 1) * (2 * r);
+              d += ` A ${r.toFixed(1)},${r.toFixed(1)} 0 0,1 ${xEnd.toFixed(1)},0`;
             }
             d += ` L ${len.toFixed(1)},0`;
             return `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round"/>`;
@@ -4590,54 +4816,61 @@ json.dumps({
           return renderOrientedTwoPointPath(it.x1, it.y1, it.x2, it.y2, (len) => {
             const mid = len / 2;
             const r = 18;
-            return `
-              <line x1="0" y1="0" x2="${(mid - r).toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="${sw}"/>
-              <circle cx="${mid.toFixed(1)}" cy="0" r="${r}" stroke="${stroke}" fill="#ffffff" stroke-width="${sw}"/>
-              <line x1="${(mid + 4).toFixed(1)}" y1="0" x2="${(mid + 12).toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="2.2"/>
-              <line x1="${(mid + 8).toFixed(1)}" y1="-4" x2="${(mid + 8).toFixed(1)}" y2="4" stroke="${stroke}" stroke-width="2.2"/>
-              <line x1="${(mid - 8).toFixed(1)}" y1="-4" x2="${(mid - 8).toFixed(1)}" y2="4" stroke="${stroke}" stroke-width="2.2"/>
-              <line x1="${(mid + r).toFixed(1)}" y1="0" x2="${len.toFixed(1)}" y2="0" stroke="${stroke}" stroke-width="${sw}"/>
-            `;
+            return `<g stroke="${stroke}" stroke-width="${sw}" fill="none" stroke-linecap="round">
+              <line x1="0" y1="0" x2="${(mid - r).toFixed(1)}" y2="0"/>
+              <circle cx="${mid.toFixed(1)}" cy="0" r="${r}" fill="#ffffff"/>
+              <line x1="${(mid + r).toFixed(1)}" y1="0" x2="${len.toFixed(1)}" y2="0"/>
+              <line x1="${(mid + 4).toFixed(1)}" y1="0" x2="${(mid + 12).toFixed(1)}" y2="0" stroke-width="2"/>
+              <line x1="${(mid + 8).toFixed(1)}" y1="-4" x2="${(mid + 8).toFixed(1)}" y2="4" stroke-width="2"/>
+              <line x1="${(mid - 10).toFixed(1)}" y1="-4" x2="${(mid - 10).toFixed(1)}" y2="4" stroke-width="2"/>
+            </g>`;
           });
+        }
+        if (it.kind === 'ground') {
+          const cx = it.x;
+          const cy = it.y;
+          const tf = rot ? ` transform="rotate(${rot} ${cx} ${cy})"` : '';
+          return `<g${tf} stroke="${stroke}" stroke-width="${sw}" stroke-linecap="round">
+            <line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy + 14}"/>
+            <line x1="${cx - 16}" y1="${cy + 14}" x2="${cx + 16}" y2="${cy + 14}"/>
+            <line x1="${cx - 10}" y1="${cy + 20}" x2="${cx + 10}" y2="${cy + 20}"/>
+            <line x1="${cx - 4}" y1="${cy + 26}" x2="${cx + 4}" y2="${cy + 26}"/>
+          </g>`;
         }
         if (it.kind === 'rect') {
           const cx = it.x + it.w / 2;
           const cy = it.y + it.h / 2;
           const tf = rot ? ` transform="rotate(${rot} ${cx} ${cy})"` : '';
-          return `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="6" stroke="${stroke}" fill="${fill}" stroke-width="${sw}"${tf}/>`;
+          return `<rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" rx="4" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${tf}/>`;
         }
         if (it.kind === 'circle') {
-          const r = Math.max(8, Math.round((it.w || 50) / 2));
-          return `<circle cx="${it.x}" cy="${it.y}" r="${r}" stroke="${stroke}" fill="${fill}" stroke-width="${sw}"/>`;
+          const r = Math.max(8, Math.round((it.w || 40) / 2));
+          return `<circle cx="${it.x}" cy="${it.y}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
         }
         if (it.kind === 'pin') {
-          const tf = rot ? ` transform="rotate(${rot} ${it.x} ${it.y})"` : '';
-          return `<polygon points="${it.x},${it.y} ${it.x - 14},${it.y + 26} ${it.x + 14},${it.y + 26}" stroke="${stroke}" fill="${fill === 'none' ? stroke : fill}" stroke-width="${sw}"${tf}/>`;
+          const cx = it.x;
+          const cy = it.y;
+          const tf = rot ? ` transform="rotate(${rot} ${cx} ${cy})"` : '';
+          return `<g${tf}><polygon points="${cx},${cy} ${cx - 14},${cy + 24} ${cx + 14},${cy + 24}" fill="${fill === 'none' ? '#ffffff' : fill}" stroke="${stroke}" stroke-width="${sw}"/><line x1="${cx - 20}" y1="${cy + 24}" x2="${cx + 20}" y2="${cy + 24}" stroke="${stroke}" stroke-width="${sw}"/></g>`;
         }
         if (it.kind === 'roller') {
-          const tf = rot ? ` transform="rotate(${rot} ${it.x} ${it.y})"` : '';
-          return `<circle cx="${it.x}" cy="${it.y + 12}" r="11" stroke="${stroke}" fill="${fill}" stroke-width="${sw}"${tf}/>`;
-        }
-        if (it.kind === 'ground') {
-          const tf = rot ? ` transform="rotate(${rot} ${it.x} ${it.y})"` : '';
-          return `<g${tf}>
-            <line x1="${it.x}" y1="${it.y}" x2="${it.x}" y2="${it.y + 14}" stroke="${stroke}" stroke-width="${sw}"/>
-            <line x1="${it.x - 15}" y1="${it.y + 14}" x2="${it.x + 15}" y2="${it.y + 14}" stroke="${stroke}" stroke-width="${sw}"/>
-            <line x1="${it.x - 10}" y1="${it.y + 20}" x2="${it.x + 10}" y2="${it.y + 20}" stroke="${stroke}" stroke-width="${sw}"/>
-            <line x1="${it.x - 5}" y1="${it.y + 26}" x2="${it.x + 5}" y2="${it.y + 26}" stroke="${stroke}" stroke-width="${sw}"/>
-          </g>`;
+          const cx = it.x;
+          const cy = it.y;
+          const tf = rot ? ` transform="rotate(${rot} ${cx} ${cy})"` : '';
+          return `<g${tf}><polygon points="${cx},${cy} ${cx - 13},${cy + 18} ${cx + 13},${cy + 18}" fill="#ffffff" stroke="${stroke}" stroke-width="${sw}"/><circle cx="${cx - 7}" cy="${cy + 23}" r="4.5" fill="#ffffff" stroke="${stroke}" stroke-width="2"/><circle cx="${cx + 7}" cy="${cy + 23}" r="4.5" fill="#ffffff" stroke="${stroke}" stroke-width="2"/><line x1="${cx - 20}" y1="${cy + 28}" x2="${cx + 20}" y2="${cy + 28}" stroke="${stroke}" stroke-width="${sw}"/></g>`;
         }
         if (it.kind === 'text') {
-          const rawTxt = String(it.text || 'Label');
           const tf = rot ? ` transform="rotate(${rot} ${it.x} ${it.y})"` : '';
+          const rawTxt = String(it.text || 'Label');
           if (rawTxt.includes('$')) {
-            return `<g${tf}><foreignObject x="${it.x - 10}" y="${it.y - 20}" width="240" height="56"><div xmlns="http://www.w3.org/1999/xhtml" style="color:${stroke}; font-size:15px; font-weight:700; font-family:Inter, sans-serif; line-height:1.2; white-space:nowrap;">${escapeHtml(rawTxt)}</div></foreignObject></g>`;
+            return `<foreignObject x="${it.x - 10}" y="${it.y - 22}" width="240" height="54"${tf}><div xmlns="http://www.w3.org/1999/xhtml" style="font-family:Inter,sans-serif;font-size:15px;font-weight:700;color:${stroke};line-height:1.25;white-space:nowrap;">${escapeHtml(rawTxt)}</div></foreignObject>`;
           }
-          return `<text x="${it.x}" y="${it.y}" font-size="16" font-weight="bold" font-family="Inter, sans-serif" fill="${stroke}"${tf}>${escapeHtml(rawTxt)}</text>`;
+          return `<text x="${it.x}" y="${it.y}" font-family="Inter, sans-serif" font-size="15" font-weight="700" fill="${stroke}"${tf}>${escapeHtml(rawTxt)}</text>`;
         }
         return '';
       });
-      return `<svg viewBox="0 0 460 240" class="w-full h-full">${parts.join('')}</svg>`;
+
+      return `<svg viewBox="0 0 460 245" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">${parts.join('')}</svg>`;
     }
 
     function openSvgBuilderModal(existingCard = null) {
@@ -4646,28 +4879,33 @@ json.dumps({
 
       const titleEl = document.getElementById('svg-modal-title');
       const saveBtn = document.getElementById('svg-modal-save-btn');
-      const tplSel = document.getElementById('svg-template-select');
+      const rawTa = document.getElementById('svg-raw-code-textarea');
+      if (rawTa) rawTa.classList.add('hidden');
 
       if (existingCard) {
-        if (titleEl) titleEl.textContent = 'Edit Engineering Vector SVG Diagram';
-        if (saveBtn) saveBtn.textContent = 'Save Changes';
-        if (tplSel) tplSel.value = '';
+        if (titleEl) titleEl.textContent = `Edit Engineering Diagram — ${existingCard.title || 'Vector Diagram'}`;
+        if (saveBtn) saveBtn.textContent = 'Update Diagram';
         if (Array.isArray(existingCard.svgItems) && existingCard.svgItems.length > 0) {
           svgStudioState.items = JSON.parse(JSON.stringify(existingCard.svgItems));
         } else {
           svgStudioState.items = [];
           svgStudioState.rawSvgOverride = existingCard.svgMarkup || '';
+          if (rawTa) {
+            rawTa.value = svgStudioState.rawSvgOverride;
+            rawTa.classList.remove('hidden');
+          }
         }
       } else {
         if (titleEl) titleEl.textContent = 'Interactive Engineering Vector SVG Studio';
         if (saveBtn) saveBtn.textContent = 'Insert Diagram';
-        if (tplSel) tplSel.value = 'fbd-beam';
         svgStudioState.items = getSvgTemplateItems('fbd-beam');
       }
 
       svgStudioState.selectedIndex = svgStudioState.items.length > 0 ? 0 : -1;
-      renderSvgStudioCanvas();
+      const sel = document.getElementById('svg-template-select');
+      if (sel) sel.value = '';
       openModal('svg-modal');
+      renderSvgStudioCanvas();
     }
 
     function loadSvgTemplateIntoStudio(templateKey) {
@@ -4681,48 +4919,195 @@ json.dumps({
     function addSvgPrimitive(kind) {
       svgStudioState.rawSvgOverride = null;
       const offset = (svgStudioState.items.length % 5) * 14;
-      const defaults = {
-        arrow:     { kind: 'arrow',     x1: 120 + offset, y1: 160 + offset, x2: 240 + offset, y2: 90 + offset,  stroke: '#800000', sw: 3 },
-        line:      { kind: 'line',      x1: 100 + offset, y1: 120 + offset, x2: 280 + offset, y2: 120 + offset, stroke: '#0f172a', sw: 4 },
-        arc:       { kind: 'arc',       x1: 150 + offset, y1: 160 + offset, x2: 260 + offset, y2: 110 + offset, cx: 195 + offset, cy: 105 + offset, arcArrow: true, stroke: '#800000', sw: 2.5 },
-        spring:    { kind: 'spring',    x1: 90 + offset,  y1: 110 + offset, x2: 250 + offset, y2: 110 + offset, stroke: '#800000', sw: 3 },
-        damper:    { kind: 'damper',    x1: 90 + offset,  y1: 150 + offset, x2: 250 + offset, y2: 150 + offset, stroke: '#475569', sw: 3 },
-        resistor:  { kind: 'resistor',  x1: 100 + offset, y1: 110 + offset, x2: 260 + offset, y2: 110 + offset, stroke: '#0f172a', sw: 3 },
-        capacitor: { kind: 'capacitor', x1: 100 + offset, y1: 140 + offset, x2: 260 + offset, y2: 140 + offset, stroke: '#047857', sw: 3 },
-        inductor:  { kind: 'inductor',  x1: 100 + offset, y1: 80 + offset,  x2: 260 + offset, y2: 80 + offset,  stroke: '#1d4ed8', sw: 3 },
-        vsource:   { kind: 'vsource',   x1: 120 + offset, y1: 180 + offset, x2: 120 + offset, y2: 60 + offset,  stroke: '#800000', sw: 3 },
-        ground:    { kind: 'ground',    x: 230 + offset,  y: 170 + offset,  stroke: '#0f172a', sw: 2.5, rot: 0 },
-        rect:      { kind: 'rect',      x: 160 + offset,  y: 75 + offset,   w: 110, h: 75, stroke: '#800000', fill: '#fdf2f2', sw: 3, rot: 0 },
-        circle:    { kind: 'circle',    x: 220 + offset,  y: 115 + offset,  w: 64,  h: 64, stroke: '#1d4ed8', fill: '#eff6ff', sw: 3 },
-        pin:       { kind: 'pin',       x: 180 + offset,  y: 145 + offset,  stroke: '#475569', fill: '#475569', sw: 2.5, rot: 0 },
-        roller:    { kind: 'roller',    x: 260 + offset,  y: 145 + offset,  stroke: '#475569', fill: 'none', sw: 2.5, rot: 0 },
-        text:      { kind: 'text',      x: 190 + offset,  y: 90 + offset,   text: '$\\theta$', stroke: '#800000', sw: 1, rot: 0 }
-      };
-      svgStudioState.items.push(defaults[kind] || defaults.rect);
+      let newItem = { kind, stroke: '#800000', fill: '#fdf2f2', sw: 3, rot: 0 };
+
+      if (kind === 'arrow' || kind === 'line' || kind === 'spring' || kind === 'damper' || kind === 'resistor' || kind === 'capacitor' || kind === 'inductor' || kind === 'vsource') {
+        newItem = { kind, x1: 110 + offset, y1: 110 + offset, x2: 260 + offset, y2: 110 + offset, stroke: '#800000', sw: 3 };
+      } else if (kind === 'arc') {
+        newItem = { kind: 'arc', x1: 140 + offset, y1: 145 + offset, cx: 215 + offset, cy: 70 + offset, x2: 290 + offset, y2: 145 + offset, arcArrow: true, stroke: '#800000', sw: 3 };
+      } else if (kind === 'rect') {
+        newItem = { kind: 'rect', x: 160 + offset, y: 80 + offset, w: 110, h: 70, stroke: '#800000', fill: '#fdf2f2', sw: 3, rot: 0 };
+      } else if (kind === 'circle') {
+        newItem = { kind: 'circle', x: 220 + offset, y: 120 + offset, w: 64, h: 64, stroke: '#800000', fill: '#fdf2f2', sw: 3 };
+      } else if (kind === 'pin' || kind === 'roller' || kind === 'ground') {
+        newItem = { kind, x: 220 + offset, y: 140 + offset, stroke: '#475569', fill: '#475569', sw: 2.5, rot: 0 };
+      } else if (kind === 'text') {
+        newItem = { kind: 'text', x: 185 + offset, y: 75 + offset, text: '$\\theta_1$', stroke: '#0f172a', sw: 1, rot: 0 };
+      }
+
+      svgStudioState.items.push(newItem);
       svgStudioState.selectedIndex = svgStudioState.items.length - 1;
       renderSvgStudioCanvas();
     }
 
-    const TWO_POINT_KINDS = new Set(['line', 'arrow', 'spring', 'damper', 'resistor', 'capacitor', 'inductor', 'vsource']);
+    function moveSelectedSvgElement(delta) {
+      const idx = svgStudioState.selectedIndex;
+      const nextIdx = idx + delta;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= svgStudioState.items.length) return;
+      const [moved] = svgStudioState.items.splice(idx, 1);
+      svgStudioState.items.splice(nextIdx, 0, moved);
+      svgStudioState.selectedIndex = nextIdx;
+      renderSvgStudioCanvas();
+    }
+
+    function deleteSelectedSvgElement() {
+      if (svgStudioState.selectedIndex < 0 || svgStudioState.selectedIndex >= svgStudioState.items.length) return;
+      svgStudioState.items.splice(svgStudioState.selectedIndex, 1);
+      svgStudioState.selectedIndex = Math.min(svgStudioState.items.length - 1, svgStudioState.selectedIndex);
+      renderSvgStudioCanvas();
+    }
+
+    function toggleSvgRawSourceEditor() {
+      const ta = document.getElementById('svg-raw-code-textarea');
+      if (!ta) return;
+      const isHidden = ta.classList.contains('hidden');
+      if (isHidden) {
+        ta.value = svgStudioState.rawSvgOverride || compileSvgItemsToMarkup(svgStudioState.items);
+        ta.classList.remove('hidden');
+      } else {
+        ta.classList.add('hidden');
+      }
+    }
+
+    function syncStudioFromRawSvg(rawMarkup) {
+      svgStudioState.rawSvgOverride = rawMarkup;
+      const stage = document.getElementById('svg-studio-stage');
+      if (stage) stage.innerHTML = rawMarkup;
+    }
+
+    function updateSelectedSvgProp(prop, rawVal) {
+      const item = svgStudioState.items[svgStudioState.selectedIndex];
+      if (!item) return;
+      svgStudioState.rawSvgOverride = null;
+      const isTwoPt = ['line', 'arrow', 'spring', 'damper', 'resistor', 'capacitor', 'inductor', 'vsource'].includes(item.kind);
+      const isArc = item.kind === 'arc';
+      const numVal = parseFloat(rawVal);
+
+      if (prop === 'x') {
+        if (isTwoPt || isArc) {
+          const dx = (numVal || 0) - item.x1;
+          item.x1 += dx;
+          item.x2 += dx;
+          if (isArc && item.cx !== undefined) item.cx += dx;
+        } else {
+          item.x = numVal || 0;
+        }
+      } else if (prop === 'y') {
+        if (isTwoPt || isArc) {
+          const dy = (numVal || 0) - item.y1;
+          item.y1 += dy;
+          item.y2 += dy;
+          if (isArc && item.cy !== undefined) item.cy += dy;
+        } else {
+          item.y = numVal || 0;
+        }
+      } else if (prop === 'w') {
+        if (isTwoPt || isArc) item.x2 = numVal || 0;
+        else { item.w = Math.max(10, numVal || 40); if (item.kind === 'circle') item.h = item.w; }
+      } else if (prop === 'h') {
+        if (isTwoPt || isArc) item.y2 = numVal || 0;
+        else item.h = Math.max(10, numVal || 40);
+      } else if (prop === 'rot') {
+        item.rot = numVal || 0;
+      } else if (prop === 'text') {
+        item.text = rawVal;
+      } else if (prop === 'arcArrow') {
+        item.arcArrow = Boolean(rawVal);
+      } else if (prop === 'stroke') {
+        item.stroke = rawVal;
+      } else if (prop === 'fill') {
+        item.fill = rawVal;
+      } else if (prop === 'sw') {
+        item.sw = Math.max(1, numVal || 2);
+      }
+      renderSvgStudioCanvas();
+    }
+
+    function syncSvgInspectorPanel() {
+      const emptyEl = document.getElementById('svg-inspector-empty');
+      const fieldsEl = document.getElementById('svg-inspector-fields');
+      const layerActionsEl = document.getElementById('svg-layer-actions');
+      const item = svgStudioState.items[svgStudioState.selectedIndex];
+
+      if (!item) {
+        if (emptyEl) emptyEl.classList.remove('hidden');
+        if (fieldsEl) fieldsEl.classList.add('hidden');
+        if (layerActionsEl) layerActionsEl.classList.add('hidden');
+        return;
+      }
+
+      if (emptyEl) emptyEl.classList.add('hidden');
+      if (fieldsEl) fieldsEl.classList.remove('hidden');
+      if (layerActionsEl) layerActionsEl.classList.remove('hidden');
+
+      const isTwoPt = ['line', 'arrow', 'spring', 'damper', 'resistor', 'capacitor', 'inductor', 'vsource'].includes(item.kind);
+      const isArc = item.kind === 'arc';
+      document.getElementById('svg-prop-x').value = isTwoPt || isArc ? item.x1 : item.x;
+      document.getElementById('svg-prop-y').value = isTwoPt || isArc ? item.y1 : item.y;
+
+      const dim2Row = document.getElementById('svg-prop-dim2-row');
+      if (isTwoPt || isArc) {
+        dim2Row.classList.remove('hidden');
+        document.getElementById('svg-prop-w-lbl').textContent = 'X2 (End)';
+        document.getElementById('svg-prop-h-lbl').textContent = 'Y2 (End)';
+        document.getElementById('svg-prop-w').value = item.x2;
+        document.getElementById('svg-prop-h').value = item.y2;
+      } else if (item.kind === 'rect' || item.kind === 'circle') {
+        dim2Row.classList.remove('hidden');
+        document.getElementById('svg-prop-w-lbl').textContent = item.kind === 'circle' ? 'Diameter' : 'Width';
+        document.getElementById('svg-prop-h-lbl').textContent = 'Height';
+        document.getElementById('svg-prop-w').value = item.w || 60;
+        document.getElementById('svg-prop-h').value = item.h || 60;
+      } else {
+        dim2Row.classList.add('hidden');
+      }
+
+      const rotRow = document.getElementById('svg-prop-rot-row');
+      if (rotRow) {
+        rotRow.classList.toggle('hidden', isTwoPt || isArc || item.kind === 'circle');
+        document.getElementById('svg-prop-rot').value = item.rot || 0;
+      }
+
+      const textRow = document.getElementById('svg-prop-text-row');
+      if (item.kind === 'text') {
+        textRow.classList.remove('hidden');
+        document.getElementById('svg-prop-text').value = item.text || '';
+      } else {
+        textRow.classList.add('hidden');
+      }
+
+      const arcRow = document.getElementById('svg-prop-arc-row');
+      if (arcRow) {
+        arcRow.classList.toggle('hidden', !isArc);
+        const arcChk = document.getElementById('svg-prop-arc-arrow');
+        if (arcChk) arcChk.checked = Boolean(item.arcArrow);
+      }
+
+      document.getElementById('svg-prop-stroke').value = item.stroke || '#800000';
+      document.getElementById('svg-prop-sw').value = item.sw || 3;
+      if (item.fill && item.fill !== 'none') {
+        document.getElementById('svg-prop-fill').value = item.fill;
+      }
+    }
 
     function renderSvgStudioCanvas() {
       const stage = document.getElementById('svg-studio-stage');
-      const rawTa = document.getElementById('svg-raw-code-textarea');
       if (!stage) return;
 
-      const compiledMarkup = svgStudioState.rawSvgOverride !== null
-        ? svgStudioState.rawSvgOverride
-        : compileSvgItemsToMarkup(svgStudioState.items);
-
-      if (rawTa && document.activeElement !== rawTa) {
-        rawTa.value = compiledMarkup;
-      }
-
-      stage.innerHTML = compiledMarkup;
-      const svgEl = stage.querySelector('svg');
-      if (!svgEl || svgStudioState.rawSvgOverride !== null) {
+      if (svgStudioState.rawSvgOverride) {
+        stage.innerHTML = svgStudioState.rawSvgOverride;
         syncSvgInspectorPanel();
         return;
+      }
+
+      const baseMarkup = compileSvgItemsToMarkup(svgStudioState.items);
+      stage.innerHTML = baseMarkup;
+      const svgEl = stage.querySelector('svg');
+      if (!svgEl) return;
+
+      const rawTa = document.getElementById('svg-raw-code-textarea');
+      if (rawTa && !rawTa.classList.contains('hidden')) {
+        rawTa.value = baseMarkup;
       }
 
       if (window.MathJax && window.MathJax.typesetPromise) {
@@ -4730,41 +5115,37 @@ json.dumps({
       }
 
       const svgNS = 'http://www.w3.org/2000/svg';
-      const children = Array.from(svgEl.children);
+      const childNodes = Array.from(svgEl.children);
 
-      children.forEach((childEl, idx) => {
-        const it = svgStudioState.items[idx];
-        if (!it) return;
+      childNodes.forEach((node, idx) => {
+        const item = svgStudioState.items[idx];
+        if (!item) return;
+        node.style.cursor = 'move';
 
-        childEl.style.cursor = 'move';
-        childEl.addEventListener('pointerdown', (e) => {
+        node.addEventListener('pointerdown', (e) => {
           e.stopPropagation();
           svgStudioState.selectedIndex = idx;
-          renderSvgStudioCanvas();
+          syncSvgInspectorPanel();
 
           const rect = svgEl.getBoundingClientRect();
-          const startX = e.clientX;
-          const startY = e.clientY;
-          const snapshot = JSON.parse(JSON.stringify(it));
+          const scaleX = 460 / rect.width;
+          const scaleY = 245 / rect.height;
+          let lastX = e.clientX;
+          let lastY = e.clientY;
 
           const onMove = (ev) => {
-            const dx = Math.round(((ev.clientX - startX) / rect.width) * 460);
-            const dy = Math.round(((ev.clientY - startY) / rect.height) * 240);
-            if (it.kind === 'arc') {
-              it.x1 = snapshot.x1 + dx;
-              it.y1 = snapshot.y1 + dy;
-              it.x2 = snapshot.x2 + dx;
-              it.y2 = snapshot.y2 + dy;
-              it.cx = (snapshot.cx !== undefined ? snapshot.cx : Math.round((snapshot.x1 + snapshot.x2) / 2)) + dx;
-              it.cy = (snapshot.cy !== undefined ? snapshot.cy : Math.round((snapshot.y1 + snapshot.y2) / 2 - 40)) + dy;
-            } else if (TWO_POINT_KINDS.has(it.kind)) {
-              it.x1 = snapshot.x1 + dx;
-              it.y1 = snapshot.y1 + dy;
-              it.x2 = snapshot.x2 + dx;
-              it.y2 = snapshot.y2 + dy;
+            const dx = Math.round((ev.clientX - lastX) * scaleX);
+            const dy = Math.round((ev.clientY - lastY) * scaleY);
+            if (dx === 0 && dy === 0) return;
+            lastX = ev.clientX;
+            lastY = ev.clientY;
+
+            if (item.x1 !== undefined) {
+              item.x1 += dx; item.y1 += dy;
+              item.x2 += dx; item.y2 += dy;
+              if (item.cx !== undefined) { item.cx += dx; item.cy += dy; }
             } else {
-              it.x = snapshot.x + dx;
-              it.y = snapshot.y + dy;
+              item.x += dx; item.y += dy;
             }
             renderSvgStudioCanvas();
           };
@@ -4777,24 +5158,26 @@ json.dumps({
         });
       });
 
-      const sel = svgStudioState.items[svgStudioState.selectedIndex];
-      if (sel) {
-        const createControlHandle = (hx, hy, fillColor, onDragDelta) => {
-          const handle = document.createElementNS(svgNS, 'circle');
-          handle.setAttribute('cx', String(hx));
-          handle.setAttribute('cy', String(hy));
-          handle.setAttribute('r', '6.5');
-          handle.setAttribute('fill', fillColor);
-          handle.setAttribute('stroke', '#ffffff');
-          handle.setAttribute('stroke-width', '2');
-          handle.style.cursor = 'grab';
-          handle.addEventListener('pointerdown', (e) => {
+      const selItem = svgStudioState.items[svgStudioState.selectedIndex];
+      if (selItem) {
+        const makeHandle = (cx, cy, onDragFn, fillHex = '#f59e0b') => {
+          const h = document.createElementNS(svgNS, 'circle');
+          h.setAttribute('cx', String(cx));
+          h.setAttribute('cy', String(cy));
+          h.setAttribute('r', '6');
+          h.setAttribute('fill', fillHex);
+          h.setAttribute('stroke', '#ffffff');
+          h.setAttribute('stroke-width', '2');
+          h.style.cursor = 'grab';
+          h.addEventListener('pointerdown', (e) => {
             e.stopPropagation();
             const rect = svgEl.getBoundingClientRect();
+            const scaleX = 460 / rect.width;
+            const scaleY = 245 / rect.height;
             const onMove = (ev) => {
-              const nx = Math.round(((ev.clientX - rect.left) / rect.width) * 460);
-              const ny = Math.round(((ev.clientY - rect.top) / rect.height) * 240);
-              onDragDelta(nx, ny);
+              const svgX = Math.round((ev.clientX - rect.left) * scaleX);
+              const svgY = Math.round((ev.clientY - rect.top) * scaleY);
+              onDragFn(svgX, svgY);
               renderSvgStudioCanvas();
             };
             const onUp = () => {
@@ -4804,199 +5187,57 @@ json.dumps({
             window.addEventListener('pointermove', onMove);
             window.addEventListener('pointerup', onUp);
           });
-          svgEl.appendChild(handle);
+          svgEl.appendChild(h);
         };
 
-        if (sel.kind === 'arc') {
-          const cx = sel.cx !== undefined ? sel.cx : Math.round((sel.x1 + sel.x2) / 2);
-          const cy = sel.cy !== undefined ? sel.cy : Math.round((sel.y1 + sel.y2) / 2 - 40);
-          createControlHandle(sel.x1, sel.y1, '#f59e0b', (nx, ny) => { sel.x1 = nx; sel.y1 = ny; });
-          createControlHandle(sel.x2, sel.y2, '#f59e0b', (nx, ny) => { sel.x2 = nx; sel.y2 = ny; });
-          createControlHandle(cx, cy, '#1d4ed8', (nx, ny) => { sel.cx = nx; sel.cy = ny; });
-        } else if (TWO_POINT_KINDS.has(sel.kind)) {
-          createControlHandle(sel.x1, sel.y1, '#f59e0b', (nx, ny) => { sel.x1 = nx; sel.y1 = ny; });
-          createControlHandle(sel.x2, sel.y2, '#f59e0b', (nx, ny) => { sel.x2 = nx; sel.y2 = ny; });
-        } else if (sel.kind === 'rect') {
-          createControlHandle(sel.x + sel.w, sel.y + sel.h, '#f59e0b', (nx, ny) => {
-            sel.w = Math.max(16, nx - sel.x);
-            sel.h = Math.max(16, ny - sel.y);
+        if (selItem.kind === 'arc') {
+          const cx = selItem.cx !== undefined ? selItem.cx : Math.round((selItem.x1 + selItem.x2) / 2);
+          const cy = selItem.cy !== undefined ? selItem.cy : Math.round((selItem.y1 + selItem.y2) / 2 - 40);
+          makeHandle(selItem.x1, selItem.y1, (sx, sy) => { selItem.x1 = sx; selItem.y1 = sy; });
+          makeHandle(selItem.x2, selItem.y2, (sx, sy) => { selItem.x2 = sx; selItem.y2 = sy; });
+          makeHandle(cx, cy, (sx, sy) => { selItem.cx = sx; selItem.cy = sy; }, '#1d4ed8');
+        } else if (selItem.x1 !== undefined) {
+          makeHandle(selItem.x1, selItem.y1, (sx, sy) => { selItem.x1 = sx; selItem.y1 = sy; });
+          makeHandle(selItem.x2, selItem.y2, (sx, sy) => { selItem.x2 = sx; selItem.y2 = sy; });
+        } else if (selItem.kind === 'rect') {
+          makeHandle(selItem.x + selItem.w, selItem.y + selItem.h, (sx, sy) => {
+            selItem.w = Math.max(16, sx - selItem.x);
+            selItem.h = Math.max(16, sy - selItem.y);
           });
-        } else if (sel.kind === 'circle') {
-          const r = Math.max(8, Math.round((sel.w || 50) / 2));
-          createControlHandle(sel.x + r, sel.y, '#f59e0b', (nx, ny) => {
-            const newR = Math.max(8, Math.round(Math.hypot(nx - sel.x, ny - sel.y)));
-            sel.w = newR * 2;
-            sel.h = newR * 2;
+        } else if (selItem.kind === 'circle') {
+          const r = Math.round((selItem.w || 40) / 2);
+          makeHandle(selItem.x + r, selItem.y, (sx) => {
+            const newR = Math.max(8, Math.abs(sx - selItem.x));
+            selItem.w = newR * 2;
+            selItem.h = newR * 2;
           });
-        } else {
-          const ring = document.createElementNS(svgNS, 'circle');
-          ring.setAttribute('cx', String(sel.x));
-          ring.setAttribute('cy', String(sel.y));
-          ring.setAttribute('r', '7');
-          ring.setAttribute('fill', 'none');
-          ring.setAttribute('stroke', '#f59e0b');
-          ring.setAttribute('stroke-width', '2.5');
-          svgEl.appendChild(ring);
         }
       }
 
       syncSvgInspectorPanel();
     }
 
-    function syncSvgInspectorPanel() {
-      const empty = document.getElementById('svg-inspector-empty');
-      const fields = document.getElementById('svg-inspector-fields');
-      const layerActions = document.getElementById('svg-layer-actions');
-      const it = svgStudioState.items[svgStudioState.selectedIndex];
-
-      if (!it) {
-        if (empty) empty.classList.remove('hidden');
-        if (fields) fields.classList.add('hidden');
-        if (layerActions) layerActions.classList.add('hidden');
-        return;
-      }
-
-      if (empty) empty.classList.add('hidden');
-      if (fields) fields.classList.remove('hidden');
-      if (layerActions) layerActions.classList.remove('hidden');
-
-      const isTwoPt = TWO_POINT_KINDS.has(it.kind) || it.kind === 'arc';
-      document.getElementById('svg-prop-x').value = isTwoPt ? it.x1 : it.x;
-      document.getElementById('svg-prop-y').value = isTwoPt ? it.y1 : it.y;
-
-      const dim2Row = document.getElementById('svg-prop-dim2-row');
-      if (isTwoPt || it.kind === 'rect' || it.kind === 'circle') {
-        dim2Row.classList.remove('hidden');
-        document.getElementById('svg-prop-w-lbl').textContent = isTwoPt ? 'X2' : (it.kind === 'circle' ? 'Diameter' : 'Width');
-        document.getElementById('svg-prop-h-lbl').textContent = isTwoPt ? 'Y2' : (it.kind === 'circle' ? 'Height' : 'Height');
-        document.getElementById('svg-prop-w').value = isTwoPt ? it.x2 : (it.w || 50);
-        document.getElementById('svg-prop-h').value = isTwoPt ? it.y2 : (it.h || 50);
-      } else {
-        dim2Row.classList.add('hidden');
-      }
-
-      const rotRow = document.getElementById('svg-prop-rot-row');
-      if (rotRow) {
-        if (isTwoPt || it.kind === 'circle') rotRow.classList.add('hidden');
-        else {
-          rotRow.classList.remove('hidden');
-          document.getElementById('svg-prop-rot').value = it.rot || 0;
-        }
-      }
-
-      const textRow = document.getElementById('svg-prop-text-row');
-      if (it.kind === 'text') {
-        textRow.classList.remove('hidden');
-        document.getElementById('svg-prop-text').value = it.text || '';
-      } else {
-        textRow.classList.add('hidden');
-      }
-
-      const arcRow = document.getElementById('svg-prop-arc-row');
-      if (arcRow) {
-        if (it.kind === 'arc') {
-          arcRow.classList.remove('hidden');
-          document.getElementById('svg-prop-arc-arrow').checked = Boolean(it.arcArrow);
-        } else {
-          arcRow.classList.add('hidden');
-        }
-      }
-
-      document.getElementById('svg-prop-stroke').value = it.stroke || '#0f172a';
-      document.getElementById('svg-prop-sw').value = it.sw || 3;
-      if (it.fill && it.fill !== 'none') {
-        document.getElementById('svg-prop-fill').value = it.fill;
-      }
-    }
-
-    function updateSelectedSvgProp(prop, rawVal) {
-      const it = svgStudioState.items[svgStudioState.selectedIndex];
-      if (!it) return;
-      const isTwoPt = TWO_POINT_KINDS.has(it.kind) || it.kind === 'arc';
-      const num = parseFloat(rawVal);
-
-      if (prop === 'x' && !isNaN(num)) {
-        if (isTwoPt) it.x1 = num;
-        else it.x = num;
-      } else if (prop === 'y' && !isNaN(num)) {
-        if (isTwoPt) it.y1 = num;
-        else it.y = num;
-      } else if (prop === 'w' && !isNaN(num)) {
-        if (isTwoPt) it.x2 = num;
-        else it.w = Math.max(8, num);
-      } else if (prop === 'h' && !isNaN(num)) {
-        if (isTwoPt) it.y2 = num;
-        else it.h = Math.max(8, num);
-      } else if (prop === 'rot' && !isNaN(num)) {
-        it.rot = num;
-      } else if (prop === 'arcArrow') {
-        it.arcArrow = Boolean(rawVal);
-      } else if (prop === 'text') {
-        it.text = rawVal;
-      } else if (prop === 'stroke') {
-        it.stroke = rawVal;
-      } else if (prop === 'sw' && !isNaN(num)) {
-        it.sw = Math.max(0.5, num);
-      } else if (prop === 'fill') {
-        it.fill = rawVal;
-      }
-
-      renderSvgStudioCanvas();
-    }
-
-    function moveSelectedSvgElement(delta) {
-      const idx = svgStudioState.selectedIndex;
-      if (idx < 0 || idx >= svgStudioState.items.length) return;
-      const targetIdx = idx + delta;
-      if (targetIdx < 0 || targetIdx >= svgStudioState.items.length) return;
-
-      const [moved] = svgStudioState.items.splice(idx, 1);
-      svgStudioState.items.splice(targetIdx, 0, moved);
-      svgStudioState.selectedIndex = targetIdx;
-      renderSvgStudioCanvas();
-    }
-
-    function deleteSelectedSvgElement() {
-      if (svgStudioState.selectedIndex < 0) return;
-      svgStudioState.items.splice(svgStudioState.selectedIndex, 1);
-      svgStudioState.selectedIndex = Math.min(svgStudioState.selectedIndex, svgStudioState.items.length - 1);
-      renderSvgStudioCanvas();
-    }
-
-    function toggleSvgRawSourceEditor() {
-      const rawTa = document.getElementById('svg-raw-code-textarea');
-      if (rawTa) rawTa.classList.toggle('hidden');
-    }
-
-    function syncStudioFromRawSvg(markup) {
-      svgStudioState.rawSvgOverride = markup;
-      const stage = document.getElementById('svg-studio-stage');
-      if (stage) stage.innerHTML = markup;
-    }
-
     function saveSvgStudioToCanvas() {
-      const pg = getActivePage();
-      if (!pg) return;
-
-      const finalMarkup = svgStudioState.rawSvgOverride !== null
-        ? svgStudioState.rawSvgOverride
-        : compileSvgItemsToMarkup(svgStudioState.items);
+      const markup = svgStudioState.rawSvgOverride || compileSvgItemsToMarkup(svgStudioState.items);
+      const serializedItems = svgStudioState.rawSvgOverride ? null : JSON.parse(JSON.stringify(svgStudioState.items));
 
       if (appState.editingSvgCardId) {
-        for (const sl of pg.slides) {
-          const found = (sl.cards || []).find(c => c.id === appState.editingSvgCardId);
-          if (found) {
-            found.svgMarkup = finalMarkup;
-            found.svgItems = svgStudioState.rawSvgOverride === null
-              ? JSON.parse(JSON.stringify(svgStudioState.items))
-              : null;
-            break;
+        const pg = getActivePage();
+        if (pg) {
+          for (const sl of pg.slides) {
+            const found = (sl.cards || []).find(c => c.id === appState.editingSvgCardId);
+            if (found) {
+              found.svgMarkup = markup;
+              found.svgItems = serializedItems;
+              break;
+            }
           }
         }
+        appState.editingSvgCardId = null;
         saveNotebookToLocalStorage();
         renderActivePageSlides();
         closeModal('svg-modal');
-        showToast('Updated Vector SVG Diagram');
+        showToast('Updated Engineering Vector Diagram');
         return;
       }
 
@@ -5006,49 +5247,48 @@ json.dumps({
         id: 'card-' + Date.now(),
         type: 'svg',
         title: 'Engineering Diagram',
-        x: 90 + (sl.cards.length % 4) * 22,
-        y: 80 + (sl.cards.length % 4) * 22,
+        x: 90 + (sl.cards.length % 4) * 20,
+        y: 80 + (sl.cards.length % 4) * 20,
         w: 460,
-        h: 240,
-        svgMarkup: finalMarkup,
-        svgItems: svgStudioState.rawSvgOverride === null
-          ? JSON.parse(JSON.stringify(svgStudioState.items))
-          : null
+        h: 250,
+        svgItems: serializedItems,
+        svgMarkup: markup
       });
       saveNotebookToLocalStorage();
       renderActivePageSlides();
       closeModal('svg-modal');
-      showToast('Inserted Vector SVG Diagram');
+      showToast('Inserted Engineering Vector Diagram');
     }
 
     function openIframeModal() {
-      const presetsContainer = document.getElementById('iframe-preset-buttons');
-      if (presetsContainer) {
-        presetsContainer.innerHTML = '';
-        (appState.notebook.iframePresets || DEFAULT_IFRAME_PRESETS).forEach(p => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-[#800000] border border-slate-200 font-semibold text-slate-700 cursor-pointer';
-          btn.textContent = p.title;
-          btn.onclick = () => {
-            document.getElementById('iframe-title-input').value = p.title;
-            document.getElementById('iframe-url-input').value = p.url;
+      const presetBox = document.getElementById('iframe-preset-buttons');
+      if (presetBox) {
+        presetBox.innerHTML = '';
+        const presets = appState.notebook.iframePresets || DEFAULT_IFRAME_PRESETS;
+        presets.forEach(pr => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-red-50 border border-slate-200 text-slate-800 font-semibold text-[11px] cursor-pointer';
+          b.textContent = pr.title;
+          b.onclick = () => {
+            document.getElementById('iframe-title-input').value = pr.title;
+            document.getElementById('iframe-url-input').value = pr.url;
           };
-          presetsContainer.appendChild(btn);
+          presetBox.appendChild(b);
         });
       }
       openModal('iframe-modal');
     }
 
     function insertIframeCardFromModal() {
-      const sl = getTargetSlideForInsertion();
-      if (!sl) return;
-      const title = (document.getElementById('iframe-title-input').value || '').trim() || 'Interactive Simulator';
-      const url = (document.getElementById('iframe-url-input').value || '').trim();
+      const title = document.getElementById('iframe-title-input').value.trim() || 'Interactive Simulator';
+      const url = document.getElementById('iframe-url-input').value.trim();
       if (!url) {
         showToast('Please enter a valid simulator URL');
         return;
       }
+      const sl = getTargetSlideForInsertion();
+      if (!sl) return;
       sl.cards.push({
         id: 'card-' + Date.now(),
         type: 'iframe',
@@ -5062,25 +5302,21 @@ json.dumps({
       saveNotebookToLocalStorage();
       renderActivePageSlides();
       closeModal('iframe-modal');
-      showToast(`Embedded ${title}`);
     }
 
-    function parseYouTubeVideoId(rawInput) {
-      const val = String(rawInput || '').trim();
-      if (!val) return '';
-      if (/^[a-zA-Z0-9_-]{11}$/.test(val)) return val;
-      try {
-        const u = new URL(val.startsWith('http') ? val : `https://${val}`);
-        if (u.hostname.includes('youtu.be')) {
-          return u.pathname.replace(/^\//, '').split('/')[0];
-        }
-        if (u.searchParams.get('v')) {
-          return u.searchParams.get('v');
-        }
-        const embedMatch = u.pathname.match(/\/(?:embed|shorts|v)\/([a-zA-Z0-9_-]{11})/);
-        if (embedMatch) return embedMatch[1];
-      } catch (_) {}
-      return val;
+    function extractYouTubeVideoId(rawInput) {
+      const str = String(rawInput || '').trim();
+      if (!str) return '';
+      if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str;
+      const patterns = [
+        /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/v\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/,
+        /[?&]v=([a-zA-Z0-9_-]{11})/
+      ];
+      for (const rx of patterns) {
+        const m = str.match(rx);
+        if (m && m[1]) return m[1];
+      }
+      return '';
     }
 
     function openYouTubeModal() {
@@ -5091,30 +5327,30 @@ json.dumps({
       if (titleInp) titleInp.value = '';
       if (startInp) startInp.value = '';
       openModal('youtube-modal');
-      if (idInp) setTimeout(() => idInp.focus(), 50);
+      setTimeout(() => { if (idInp) idInp.focus(); }, 40);
     }
 
     function insertYouTubeCardFromModal() {
-      const sl = getTargetSlideForInsertion();
-      if (!sl) return;
-      const rawId = (document.getElementById('yt-video-id-input').value || '').trim();
-      const videoId = parseYouTubeVideoId(rawId);
+      const rawId = document.getElementById('yt-video-id-input').value;
+      const videoId = extractYouTubeVideoId(rawId);
       if (!videoId) {
-        showToast('Please enter a valid YouTube Video ID or URL');
+        showToast('Please enter a valid 11-character YouTube Video ID or YouTube URL');
         return;
       }
-      const title = (document.getElementById('yt-title-input').value || '').trim() || `YouTube (${videoId})`;
-      const startSec = Math.max(0, parseInt(document.getElementById('yt-start-input').value || '0', 10) || 0);
-      const startQuery = startSec > 0 ? `&start=${startSec}` : '';
-      const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0${startQuery}`;
+      const title = document.getElementById('yt-title-input').value.trim() || `YouTube Video (${videoId})`;
+      const startSec = Math.max(0, parseInt(document.getElementById('yt-start-input').value, 10) || 0);
+      const embedUrl = `https://www.youtube-nocookie.com/embed/${videoId}?rel=0${startSec > 0 ? `&start=${startSec}` : ''}`;
 
+      const sl = getTargetSlideForInsertion();
+      if (!sl) return;
       sl.cards.push({
         id: 'card-' + Date.now(),
         type: 'iframe',
         title,
         url: embedUrl,
-        x: 80 + (sl.cards.length % 4) * 20,
-        y: 65 + (sl.cards.length % 4) * 20,
+        youtubeVideoId: videoId,
+        x: 120 + (sl.cards.length % 4) * 20,
+        y: 70 + (sl.cards.length % 4) * 20,
         w: 640,
         h: 360
       });
@@ -5125,157 +5361,229 @@ json.dumps({
     }
 
     /* -----------------------------------------------------------------------
-       13. VECTOR PDF EXPORT, JSON BACKUPS & DUAL-REPO GITHUB SYNC
+       13. VECTOR PDF EXPORT (MULTI-SLIDE DECK PRINT ENGINE)
        ----------------------------------------------------------------------- */
     function exportToPDF() {
       const pg = getActivePage();
-      const container = document.getElementById('print-pages-container');
-      if (!pg || !container) return;
+      if (!pg || !pg.slides || !pg.slides.length) return;
 
-      container.innerHTML = '';
+      const printContainer = document.getElementById('print-pages-container');
+      printContainer.innerHTML = '';
 
-      const firstFmt = (pg.slides[0] && pg.slides[0].format) || pg.format || '16:9';
+      const firstFmt = pg.slides[0].format || pg.format || '16:9';
       const firstDims = PAGE_DIMENSIONS[firstFmt] || PAGE_DIMENSIONS['16:9'];
-      let pageSizeStyle = document.getElementById('dynamic-print-page-style');
-      if (!pageSizeStyle) {
-        pageSizeStyle = document.createElement('style');
-        pageSizeStyle.id = 'dynamic-print-page-style';
-        document.head.appendChild(pageSizeStyle);
+
+      const dynStyleId = 'engnotes-dynamic-print-page-style';
+      let dynStyle = document.getElementById(dynStyleId);
+      if (!dynStyle) {
+        dynStyle = document.createElement('style');
+        dynStyle.id = dynStyleId;
+        document.head.appendChild(dynStyle);
       }
-      pageSizeStyle.textContent = `@media print { @page { size: ${firstDims.width}px ${firstDims.height}px; margin: 0; } }`;
+      dynStyle.textContent = `@media print { @page { size: ${firstDims.width}px ${firstDims.height}px; margin: 0; } }`;
 
       pg.slides.forEach((slide) => {
         const fmt = slide.format || pg.format || '16:9';
         const dims = PAGE_DIMENSIONS[fmt] || PAGE_DIMENSIONS['16:9'];
-        const pageDiv = document.createElement('div');
-        pageDiv.className = `print-slide-page grid-${slide.grid || 'dots'}`;
-        pageDiv.style.width = dims.width + 'px';
-        pageDiv.style.height = dims.height + 'px';
+
+        const pageEl = document.createElement('div');
+        pageEl.className = `print-slide-page grid-${slide.grid || 'dots'}`;
+        pageEl.style.width = dims.width + 'px';
+        pageEl.style.height = dims.height + 'px';
 
         const cardsLayer = document.createElement('div');
         cardsLayer.className = 'cards-layer';
         (slide.cards || []).forEach(card => {
-          const cardEl = createCardElement(card, slide);
+          const cloneCard = document.createElement('div');
+          cloneCard.className = `note-card card-${card.type}`;
+          cloneCard.style.left = (card.x || 40) + 'px';
+          cloneCard.style.top = (card.y || 40) + 'px';
+          cloneCard.style.width = (card.w || 360) + 'px';
+          cloneCard.style.height = (card.h || 220) + 'px';
 
-          if (card.type === 'iframe') {
-            const url = card.url || '';
-            const title = card.title || 'Interactive Simulator';
-            const ytMatch = url.match(/youtube(?:-nocookie)?\.com\/embed\/([A-Za-z0-9_-]{11})/);
+          const body = document.createElement('div');
+          body.className = 'card-body flex flex-col';
 
+          if (card.type === 'markdown') {
+            const mdDiv = document.createElement('div');
+            mdDiv.className = 'markdown-rendered';
+            mdDiv.innerHTML = window.marked ? window.marked.parse(card.content || '') : escapeHtml(card.content || '');
+            body.appendChild(mdDiv);
+          } else if (card.type === 'image') {
+            const img = document.createElement('img');
+            img.src = card.src;
+            img.className = 'w-full h-full object-contain block';
+            if (card.crop) {
+              const c = card.crop;
+              img.style.clipPath = `inset(${c.top || 0}% ${c.right || 0}% ${c.bottom || 0}% ${c.left || 0}%)`;
+            }
+            body.appendChild(img);
+          } else if (card.type === 'code') {
+            if (!card.hideInput) {
+              const pre = document.createElement('pre');
+              pre.className = 'p-3 bg-slate-900 text-slate-100 font-mono text-[11px] whitespace-pre-wrap flex-1';
+              pre.textContent = card.code || '';
+              body.appendChild(pre);
+            }
+            if (card.outputText) {
+              const outTxt = document.createElement('div');
+              outTxt.className = 'px-3 py-1.5 bg-slate-950 text-emerald-300 font-mono text-[10px] whitespace-pre-wrap';
+              outTxt.textContent = card.outputText;
+              body.appendChild(outTxt);
+            }
+            if (card.outputImage) {
+              const outImg = document.createElement('img');
+              outImg.src = card.outputImage;
+              outImg.className = `${card.hideInput ? 'max-h-full' : 'max-h-48'} w-auto object-contain mx-auto my-1`;
+              body.appendChild(outImg);
+            }
+          } else if (card.type === 'svg') {
+            body.innerHTML = card.svgMarkup || '';
+          } else if (card.type === 'iframe') {
             if (card.previewImage) {
-              // 1. Stored high-res PDF snapshot fallback
-              cardEl.innerHTML = `
-                <div style="width:100%;height:100%;display:flex;flex-direction:column;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#ffffff;">
-                  <div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#f8fafc;overflow:hidden;">
-                    <img src="${card.previewImage}" alt="${escapeHtml(title)}" style="width:100%;height:100%;object-fit:contain;display:block;" />
-                  </div>
-                  <div style="padding:6px 12px;background:#f8fafc;border-top:1px solid #e2e8f0;color:#0f172a;font-size:11px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                    <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(title)}</strong>
-                    <span style="font-family:monospace;font-size:10px;color:#800000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(url)}</span>
-                  </div>
-                </div>`;
-            } else if (ytMatch) {
-              // 2. Automatic YouTube high-res thumbnail + watch link fallback
-              const vid = ytMatch[1];
-              const watchUrl = `https://www.youtube.com/watch?v=${vid}`;
-              cardEl.innerHTML = `
-                <div style="width:100%;height:100%;display:flex;flex-direction:column;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#0f172a;color:#ffffff;">
-                  <img src="https://i.ytimg.com/vi/${vid}/hqdefault.jpg" alt="${escapeHtml(title)}" style="width:100%;flex:1;min-height:0;object-fit:cover;display:block;" />
-                  <div style="padding:7px 12px;background:#f8fafc;border-top:1px solid #e2e8f0;color:#0f172a;font-size:11px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                    <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">▶ ${escapeHtml(title)}</strong>
-                    <span style="font-family:monospace;font-size:10px;color:#800000;white-space:nowrap;">${watchUrl}</span>
-                  </div>
-                </div>`;
+              const snapImg = document.createElement('img');
+              snapImg.src = card.previewImage;
+              snapImg.alt = card.title || 'Interactive Simulator Snapshot';
+              snapImg.className = 'w-full h-full object-contain block rounded-[9px] bg-white';
+              body.appendChild(snapImg);
             } else {
-              // 3. Non-YouTube iframe without snapshot: keep iframe for same-origin paint,
-              //    and attach a subtle bottom URL bar + cross-origin backdrop fallback
-              const isCrossOrigin = (() => {
-                try {
-                  return new URL(url, window.location.href).origin !== window.location.origin;
-                } catch (_) {
-                  return true;
-                }
-              })();
-
-              if (isCrossOrigin) {
-                cardEl.innerHTML = `
-                  <div style="width:100%;height:100%;position:relative;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#f8fafc;display:flex;flex-direction:column;">
-                    <div style="flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center;color:#334155;">
-                      <div style="font-size:24px;margin-bottom:6px;">🖥️</div>
-                      <div style="font-weight:700;font-size:14px;color:#0f172a;margin-bottom:4px;">${escapeHtml(title)}</div>
-                      <div style="font-size:11px;color:#64748b;max-width:85%;">Interactive Web Simulation (use <b>📷 PDF Snap</b> on the card header to embed a custom screenshot in PDF exports)</div>
-                      <iframe src="${escapeHtml(url)}" title="${escapeHtml(title)}" style="position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;"></iframe>
-                    </div>
-                    <div style="padding:6px 12px;background:#ffffff;border-top:1px solid #e2e8f0;font-family:monospace;font-size:10px;color:#800000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                      ${escapeHtml(url)}
-                    </div>
-                  </div>`;
-              }
+              const placeholder = document.createElement('div');
+              placeholder.className = 'w-full h-full flex flex-col items-center justify-center bg-slate-50 border border-slate-200 rounded-[9px] p-4 text-center';
+              placeholder.innerHTML = `<div class="text-xs font-bold text-[#800000]">${escapeHtml(card.title || 'Interactive Simulator')}</div><div class="text-[11px] font-mono text-slate-500 mt-1 break-all">${escapeHtml(card.url || '')}</div>`;
+              body.appendChild(placeholder);
             }
           }
 
-          cardsLayer.appendChild(cardEl);
+          cloneCard.appendChild(body);
+          cardsLayer.appendChild(cloneCard);
         });
-        pageDiv.appendChild(cardsLayer);
+        pageEl.appendChild(cardsLayer);
 
         const svgNS = 'http://www.w3.org/2000/svg';
         const svg = document.createElementNS(svgNS, 'svg');
         svg.setAttribute('class', 'ink-svg-layer');
         svg.setAttribute('viewBox', `0 0 ${dims.width} ${dims.height}`);
         renderStrokesIntoSvg(svg, slide.strokes || []);
-        pageDiv.appendChild(svg);
+        pageEl.appendChild(svg);
 
-        container.appendChild(pageDiv);
+        printContainer.appendChild(pageEl);
       });
 
-      if (window.Prism) {
-        try { Prism.highlightAllUnder(container); } catch (_) {}
-      }
-
       const triggerPrint = () => {
-        // Wait for all <img> tags (snapshots & YouTube thumbnails) to finish decoding
-        const imgs = Array.from(container.querySelectorAll('img'));
-        const pendingImgs = imgs
-          .filter(img => !img.complete)
-          .map(img => new Promise(res => {
-            img.onload = res;
-            img.onerror = res;
-          }));
-
-        // Wait for any live <iframe> elements to finish loading + 450ms paint delay (2.5s cap)
-        const iframes = Array.from(container.querySelectorAll('iframe'));
-        const pendingIframes = iframes.map(ifr => new Promise(res => {
-          let settled = false;
-          const done = () => {
-            if (settled) return;
-            settled = true;
-            setTimeout(res, 450);
-          };
-          ifr.addEventListener('load', done, { once: true });
-          ifr.addEventListener('error', done, { once: true });
-          setTimeout(done, 2500);
-        }));
-
-        Promise.all([...pendingImgs, ...pendingIframes]).then(() => {
-          requestAnimationFrame(() => {
-            window.print();
-            setTimeout(() => { container.innerHTML = ''; }, 500);
-          });
-        });
+        window.print();
       };
 
       if (window.MathJax && window.MathJax.typesetPromise) {
-        window.MathJax.typesetPromise([container]).then(triggerPrint).catch(triggerPrint);
+        window.MathJax.typesetPromise([printContainer]).then(triggerPrint).catch(triggerPrint);
       } else {
         triggerPrint();
       }
     }
 
-    function exportFullNotebookJson() {
+    /* -----------------------------------------------------------------------
+       14. DUAL-REPOSITORY GITHUB PAGES SYNC & JSON BACKUP / MERGE
+       ----------------------------------------------------------------------- */
+    function loadGhPrefs() {
+      try {
+        return JSON.parse(localStorage.getItem(GH_PREFS_KEY) || '{}');
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function saveGhPrefs(prefs) {
+      try {
+        localStorage.setItem(GH_PREFS_KEY, JSON.stringify(prefs));
+      } catch (_) {}
+    }
+
+    function openSyncModal() {
+      const prefs = loadGhPrefs();
+      if (prefs.owner) document.getElementById('gh-owner-input').value = prefs.owner;
+      if (prefs.repo) document.getElementById('gh-repo-input').value = prefs.repo;
+      if (prefs.path) document.getElementById('gh-path-input').value = prefs.path;
+      if (prefs.instructorRepo) document.getElementById('gh-instructor-repo-input').value = prefs.instructorRepo;
+      if (prefs.instructorPath) document.getElementById('gh-instructor-path-input').value = prefs.instructorPath;
+      if (prefs.token) document.getElementById('gh-token-input').value = prefs.token;
+
+      let publicCount = 0;
+      let privateCount = 0;
+      (appState.notebook.sections || []).forEach(sec => {
+        (sec.subsections || []).forEach(sub => {
+          (sub.pages || []).forEach(pg => {
+            if (pg.published === false) privateCount++;
+            else publicCount++;
+          });
+        });
+      });
+      const pubBadge = document.getElementById('manifest-published-badge');
+      if (pubBadge) pubBadge.textContent = `${publicCount} Public Page${publicCount === 1 ? '' : 's'}`;
+      const privBadge = document.getElementById('manifest-private-badge');
+      if (privBadge) privBadge.textContent = `${privateCount} Private Page${privateCount === 1 ? '' : 's'}`;
+
+      openModal('sync-modal');
+    }
+
+    function buildSanitizedStudentManifest() {
+      const includeInk = document.getElementById('include-ink-in-manifest-chk')
+        ? document.getElementById('include-ink-in-manifest-chk').checked
+        : true;
+
       const clone = JSON.parse(JSON.stringify(appState.notebook));
       clone.exportedAt = new Date().toISOString();
-      downloadJsonObject(clone, `${slugify(clone.courseTitle || 'engnotes')}-full-backup.json`);
-      showToast('Downloaded full JSON backup (includes 🔒 Private pages)');
+      clone.manifestType = 'student-public';
+
+      clone.sections = (clone.sections || []).map(sec => {
+        sec.subsections = (sec.subsections || []).map(sub => {
+          sub.pages = (sub.pages || []).filter(pg => pg.published !== false);
+          if (!includeInk) {
+            sub.pages.forEach(pg => {
+              (pg.slides || []).forEach(sl => { sl.strokes = []; });
+            });
+          }
+          return sub;
+        }).filter(sub => (sub.pages || []).length > 0);
+        return sec;
+      }).filter(sec => (sec.subsections || []).length > 0);
+
+      return clone;
+    }
+
+    function buildInstructorFullManifest() {
+      const clone = JSON.parse(JSON.stringify(appState.notebook));
+      clone.exportedAt = new Date().toISOString();
+      clone.manifestType = 'instructor-complete';
+      return clone;
+    }
+
+    function downloadPublishedManifest() {
+      const manifest = buildSanitizedStudentManifest();
+      triggerJsonDownload(manifest, 'course-manifest.json');
+      showToast('Downloaded student course-manifest.json (private pages stripped)');
+    }
+
+    function downloadInstructorManifest() {
+      const manifest = buildInstructorFullManifest();
+      triggerJsonDownload(manifest, 'instructor-manifest.json');
+      showToast('Downloaded full instructor-manifest.json (includes private pages)');
+    }
+
+    function exportFullNotebookJson() {
+      const fullBackup = buildInstructorFullManifest();
+      triggerJsonDownload(fullBackup, `${(appState.notebook.courseId || 'engnotes')}-full-backup.json`);
+      showToast('Exported full instructor JSON backup');
+    }
+
+    function triggerJsonDownload(obj, filename) {
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     function handleImportFullJson(e) {
@@ -5286,224 +5594,19 @@ json.dumps({
       reader.onload = () => {
         try {
           const parsed = JSON.parse(String(reader.result || '{}'));
-          if (!parsed || !Array.isArray(parsed.sections)) {
-            throw new Error('Invalid EngNotes JSON format');
-          }
+          if (!parsed || !Array.isArray(parsed.sections)) throw new Error('Invalid notebook JSON');
           appState.notebook = parsed;
           ensureValidSelectionPointers();
-          const titleInput = document.getElementById('course-title-input');
-          if (titleInput) titleInput.value = appState.notebook.courseTitle || 'EngNotes Course';
           saveNotebookToLocalStorage();
           renderNotebookTree();
           renderActivePageSlides();
           fitActiveSlideToViewport();
-          showToast('Imported course notebook');
+          showToast('Imported full notebook JSON');
         } catch (err) {
           showToast('Import failed: ' + err.message);
         }
       };
       reader.readAsText(file);
-    }
-
-    function buildPublishedManifestObject() {
-      const includeInk = document.getElementById('include-ink-in-manifest-chk')?.checked ?? true;
-      const clone = JSON.parse(JSON.stringify(appState.notebook));
-      clone.exportedAt = new Date().toISOString();
-      clone.manifestVisibility = 'public-student';
-      clone.sections = (clone.sections || []).map(sec => ({
-        ...sec,
-        subsections: (sec.subsections || []).map(sub => ({
-          ...sub,
-          pages: (sub.pages || [])
-            .filter(p => p.published !== false)
-            .map(p => ({
-              ...p,
-              slides: (p.slides || []).map(sl => ({
-                ...sl,
-                strokes: includeInk ? (sl.strokes || []) : []
-              }))
-            }))
-        })).filter(sub => (sub.pages || []).length > 0)
-      })).filter(sec => (sec.subsections || []).length > 0);
-      return clone;
-    }
-
-    function buildPrivateInstructorManifestObject() {
-      const clone = JSON.parse(JSON.stringify(appState.notebook));
-      clone.exportedAt = new Date().toISOString();
-      clone.manifestVisibility = 'private-instructor';
-      return clone;
-    }
-
-    function openSyncModal() {
-      let publicCount = 0;
-      let privateCount = 0;
-      (appState.notebook.sections || []).forEach(sec => {
-        (sec.subsections || []).forEach(sub => {
-          (sub.pages || []).forEach(p => {
-            if (p.published !== false) publicCount++;
-            else privateCount++;
-          });
-        });
-      });
-
-      const pubBadge = document.getElementById('manifest-published-badge');
-      const privBadge = document.getElementById('manifest-private-badge');
-      if (pubBadge) pubBadge.textContent = `${publicCount} Public Page${publicCount === 1 ? '' : 's'}`;
-      if (privBadge) privBadge.textContent = `${privateCount} Private Page${privateCount === 1 ? '' : 's'}`;
-
-      try {
-        const savedGh = JSON.parse(localStorage.getItem(GH_PREFS_KEY) || '{}');
-        if (savedGh.owner) document.getElementById('gh-owner-input').value = savedGh.owner;
-        if (savedGh.repo) document.getElementById('gh-repo-input').value = savedGh.repo;
-        if (savedGh.path) document.getElementById('gh-path-input').value = savedGh.path;
-        if (savedGh.instructorRepo) document.getElementById('gh-instructor-repo-input').value = savedGh.instructorRepo;
-        if (savedGh.instructorPath) document.getElementById('gh-instructor-path-input').value = savedGh.instructorPath;
-        if (savedGh.token) document.getElementById('gh-token-input').value = savedGh.token;
-      } catch (_) {}
-
-      openModal('sync-modal');
-    }
-
-    function downloadPublishedManifest() {
-      const manifest = buildPublishedManifestObject();
-      downloadJsonObject(manifest, 'course-manifest.json');
-      showToast('Downloaded public student course-manifest.json');
-    }
-
-    function downloadInstructorManifest() {
-      const manifest = buildPrivateInstructorManifestObject();
-      downloadJsonObject(manifest, 'instructor-manifest.json');
-      showToast('Downloaded private instructor-manifest.json');
-    }
-
-    function saveGitHubSyncPrefs() {
-      const owner = document.getElementById('gh-owner-input').value.trim();
-      const repo = document.getElementById('gh-repo-input').value.trim();
-      const path = document.getElementById('gh-path-input').value.trim() || 'course-manifest.json';
-      const instructorRepo = document.getElementById('gh-instructor-repo-input').value.trim();
-      const instructorPath = document.getElementById('gh-instructor-path-input').value.trim() || 'instructor-manifest.json';
-      const token = document.getElementById('gh-token-input').value.trim();
-
-      localStorage.setItem(GH_PREFS_KEY, JSON.stringify({
-        owner,
-        repo,
-        path,
-        instructorRepo,
-        instructorPath,
-        token
-      }));
-
-      return { owner, repo, path, instructorRepo, instructorPath, token };
-    }
-
-    async function pushSingleRepoManifest({ owner, repo, path, token, manifest, commitMessage }) {
-      const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path}`;
-      const headers = {
-        'Authorization': `Bearer ${token}`,
-        'Accept': 'application/vnd.github+json',
-        'Content-Type': 'application/json'
-      };
-
-      let sha = undefined;
-      const getResp = await fetch(apiUrl, { headers });
-      if (getResp.ok) {
-        const existing = await getResp.json();
-        sha = existing.sha;
-      }
-
-      const jsonStr = JSON.stringify(manifest, null, 2);
-      const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
-
-      const putResp = await fetch(apiUrl, {
-        method: 'PUT',
-        headers,
-        body: JSON.stringify({
-          message: commitMessage,
-          content: b64,
-          sha
-        })
-      });
-
-      if (!putResp.ok) {
-        const errBody = await putResp.text();
-        throw new Error(`${repo}/${path} (${putResp.status}): ${errBody.slice(0, 110)}`);
-      }
-    }
-
-    async function pushManifestToGithub(target = 'student') {
-      const prefs = saveGitHubSyncPrefs();
-      const isInstructor = target === 'instructor';
-      const targetRepo = isInstructor ? prefs.instructorRepo : prefs.repo;
-      const targetPath = isInstructor ? prefs.instructorPath : prefs.path;
-
-      if (!prefs.owner || !targetRepo || !prefs.token) {
-        showToast(`Please enter GitHub Owner, ${isInstructor ? 'Instructor' : 'Student'} Repository, and PAT`);
-        return;
-      }
-
-      const manifest = isInstructor ? buildPrivateInstructorManifestObject() : buildPublishedManifestObject();
-      const label = isInstructor ? 'Instructor Repo' : 'Student Repo';
-      showToast(`Syncing ${targetPath} to ${prefs.owner}/${targetRepo}...`);
-
-      try {
-        await pushSingleRepoManifest({
-          owner: prefs.owner,
-          repo: targetRepo,
-          path: targetPath,
-          token: prefs.token,
-          manifest,
-          commitMessage: isInstructor
-            ? `Sync private instructor notebook (${new Date().toLocaleDateString()})`
-            : `Publish public student course manifest (${new Date().toLocaleDateString()})`
-        });
-        showToast(`Synced ${label} (${prefs.owner}/${targetRepo}/${targetPath})!`);
-      } catch (err) {
-        showToast(`${label} sync error: ${err.message}`);
-      }
-    }
-
-    async function pushBothManifestsToGithub() {
-      const prefs = saveGitHubSyncPrefs();
-      if (!prefs.owner || !prefs.token) {
-        showToast('Please enter GitHub Owner and Personal Access Token');
-        return;
-      }
-      if (!prefs.repo && !prefs.instructorRepo) {
-        showToast('Please enter at least one target repository name');
-        return;
-      }
-
-      const tasks = [];
-      if (prefs.repo) {
-        tasks.push(pushSingleRepoManifest({
-          owner: prefs.owner,
-          repo: prefs.repo,
-          path: prefs.path,
-          token: prefs.token,
-          manifest: buildPublishedManifestObject(),
-          commitMessage: `Publish public student course manifest (${new Date().toLocaleDateString()})`
-        }));
-      }
-      if (prefs.instructorRepo) {
-        tasks.push(pushSingleRepoManifest({
-          owner: prefs.owner,
-          repo: prefs.instructorRepo,
-          path: prefs.instructorPath,
-          token: prefs.token,
-          manifest: buildPrivateInstructorManifestObject(),
-          commitMessage: `Sync private instructor notebook (${new Date().toLocaleDateString()})`
-        }));
-      }
-
-      showToast('Syncing repositories to GitHub...');
-      try {
-        await Promise.all(tasks);
-        showToast('Both Student & Instructor repositories synced to GitHub!');
-        closeModal('sync-modal');
-      } catch (err) {
-        showToast('GitHub sync error: ' + err.message);
-      }
     }
 
     function handleMergeManifestFile(e) {
@@ -5513,10 +5616,10 @@ json.dumps({
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const manifest = JSON.parse(String(reader.result || '{}'));
-          mergeManifestIntoNotebook(manifest, true);
+          const parsed = JSON.parse(String(reader.result || '{}'));
+          mergeManifestIntoNotebook(parsed, false);
           closeModal('sync-modal');
-          showToast('Merged manifest into local notebook');
+          showToast('Merged manifest into notebook');
         } catch (err) {
           showToast('Merge failed: ' + err.message);
         }
@@ -5524,47 +5627,162 @@ json.dumps({
       reader.readAsText(file);
     }
 
-    function mergeManifestIntoNotebook(manifest, overwriteExisting) {
+    function mergeManifestIntoNotebook(manifest, replaceIfTemplate) {
       if (!manifest || !Array.isArray(manifest.sections)) return;
-      if (manifest.courseTitle) {
-        appState.notebook.courseTitle = manifest.courseTitle;
-        const titleInput = document.getElementById('course-title-input');
-        if (titleInput) titleInput.value = manifest.courseTitle;
-      }
-
-      manifest.sections.forEach(mSec => {
-        let localSec = appState.notebook.sections.find(s => s.id === mSec.id);
-        if (!localSec) {
-          appState.notebook.sections.push(mSec);
-          return;
-        }
-        (mSec.subsections || []).forEach(mSub => {
-          let localSub = (localSec.subsections || []).find(sb => sb.id === mSub.id);
-          if (!localSub) {
-            localSec.subsections.push(mSub);
-            return;
+      if (replaceIfTemplate) {
+        appState.notebook = manifest;
+      } else {
+        manifest.sections.forEach(inSec => {
+          const existingSec = appState.notebook.sections.find(s => s.id === inSec.id);
+          if (!existingSec) {
+            appState.notebook.sections.push(inSec);
+          } else {
+            (inSec.subsections || []).forEach(inSub => {
+              const existingSub = (existingSec.subsections || []).find(sb => sb.id === inSub.id);
+              if (!existingSub) {
+                existingSec.subsections.push(inSub);
+              } else {
+                (inSub.pages || []).forEach(inPg => {
+                  const idx = (existingSub.pages || []).findIndex(p => p.id === inPg.id);
+                  if (idx === -1) existingSub.pages.push(inPg);
+                  else existingSub.pages[idx] = inPg;
+                });
+              }
+            });
           }
-          (mSub.pages || []).forEach(mPage => {
-            const pIdx = (localSub.pages || []).findIndex(p => p.id === mPage.id);
-            if (pIdx === -1) {
-              localSub.pages.push(mPage);
-            } else if (overwriteExisting) {
-              localSub.pages[pIdx] = mPage;
-            }
-          });
         });
-      });
-
+      }
+      ensureValidSelectionPointers();
       saveNotebookToLocalStorage();
       renderNotebookTree();
       renderActivePageSlides();
+      fitActiveSlideToViewport();
     }
 
-    function resetToDefaultSemesterTemplate() {
+    async function pushSingleRepoManifest({ owner, repo, path, token, manifestObj, commitMsg }) {
+      const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path}`;
+      const headers = {
+        'Authorization': `Bearer ${token}`,
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      };
+
+      let existingSha = null;
+      const getResp = await fetch(apiUrl, { headers });
+      if (getResp.ok) {
+        const meta = await getResp.json();
+        existingSha = meta.sha || null;
+      }
+
+      const jsonStr = JSON.stringify(manifestObj, null, 2);
+      const b64Content = btoa(unescape(encodeURIComponent(jsonStr)));
+
+      const body = {
+        message: commitMsg,
+        content: b64Content
+      };
+      if (existingSha) body.sha = existingSha;
+
+      const putResp = await fetch(apiUrl, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify(body)
+      });
+
+      if (!putResp.ok) {
+        const errData = await putResp.json().catch(() => ({}));
+        throw new Error(`${repo}: ${errData.message || putResp.statusText}`);
+      }
+    }
+
+    function readAndPersistGithubFormPrefs() {
+      const owner = document.getElementById('gh-owner-input').value.trim();
+      const repo = document.getElementById('gh-repo-input').value.trim();
+      const path = document.getElementById('gh-path-input').value.trim() || 'course-manifest.json';
+      const instructorRepo = document.getElementById('gh-instructor-repo-input').value.trim();
+      const instructorPath = document.getElementById('gh-instructor-path-input').value.trim() || 'instructor-manifest.json';
+      const token = document.getElementById('gh-token-input').value.trim();
+
+      saveGhPrefs({ owner, repo, path, instructorRepo, instructorPath, token });
+      return { owner, repo, path, instructorRepo, instructorPath, token };
+    }
+
+    async function pushManifestToGithub(target = 'student') {
+      const { owner, repo, path, instructorRepo, instructorPath, token } = readAndPersistGithubFormPrefs();
+      const isInstructor = target === 'instructor';
+      const targetRepo = isInstructor ? instructorRepo : repo;
+      const targetPath = isInstructor ? instructorPath : path;
+
+      if (!owner || !targetRepo || !token) {
+        showToast(`Please fill in GitHub Owner, ${isInstructor ? 'Instructor' : 'Student'} Repository, and PAT`);
+        return;
+      }
+
+      try {
+        showToast(`Syncing ${isInstructor ? 'Instructor' : 'Student'} manifest to ${owner}/${targetRepo}...`);
+        const manifestObj = isInstructor ? buildInstructorFullManifest() : buildSanitizedStudentManifest();
+        await pushSingleRepoManifest({
+          owner,
+          repo: targetRepo,
+          path: targetPath,
+          token,
+          manifestObj,
+          commitMsg: isInstructor
+            ? `Sync instructor notebook (${new Date().toLocaleDateString()})`
+            : `Publish student course manifest (${new Date().toLocaleDateString()})`
+        });
+        showToast(`Synced ${targetPath} to ${owner}/${targetRepo}!`);
+      } catch (err) {
+        console.error('GitHub Sync Error:', err);
+        showToast('GitHub Sync failed: ' + err.message);
+      }
+    }
+
+    async function pushBothManifestsToGithub() {
+      const { owner, repo, path, instructorRepo, instructorPath, token } = readAndPersistGithubFormPrefs();
+      if (!owner || !token || (!repo && !instructorRepo)) {
+        showToast('Please enter GitHub Owner, PAT, and at least one repository name');
+        return;
+      }
+
+      try {
+        const tasks = [];
+        if (repo) {
+          tasks.push(pushSingleRepoManifest({
+            owner,
+            repo,
+            path,
+            token,
+            manifestObj: buildSanitizedStudentManifest(),
+            commitMsg: `Publish student course manifest (${new Date().toLocaleDateString()})`
+          }));
+        }
+        if (instructorRepo) {
+          tasks.push(pushSingleRepoManifest({
+            owner,
+            repo: instructorRepo,
+            path: instructorPath,
+            token,
+            manifestObj: buildInstructorFullManifest(),
+            commitMsg: `Sync instructor notebook (${new Date().toLocaleDateString()})`
+          }));
+        }
+        showToast(`Syncing ${tasks.length} GitHub repositor${tasks.length > 1 ? 'ies' : 'y'}...`);
+        await Promise.all(tasks);
+        closeModal('sync-modal');
+        showToast('Successfully synced both Student & Instructor repositories!');
+      } catch (err) {
+        console.error('Dual GitHub Sync Error:', err);
+        showToast('GitHub Sync failed: ' + err.message);
+      }
+    }
+
+    async function resetToDefaultSemesterTemplate() {
       appState.notebook = buildDefault15WeekNotebook();
       ensureValidSelectionPointers();
       const titleInput = document.getElementById('course-title-input');
       if (titleInput) titleInput.value = appState.notebook.courseTitle;
+      await writeNotebookToIDB(appState.notebook).catch(() => {});
       saveNotebookToLocalStorage();
       renderNotebookTree();
       renderActivePageSlides();
@@ -5573,15 +5791,12 @@ json.dumps({
     }
 
     /* -----------------------------------------------------------------------
-       14. GLOBAL CLIPBOARD PASTE & KEYBOARD SHORTCUTS
+       15. GLOBAL CLIPBOARD PASTE, KEYBOARD SHORTCUTS & UTILITIES
        ----------------------------------------------------------------------- */
     function setupGlobalPasteAndKeyboardShortcuts() {
       window.addEventListener('paste', (e) => {
-        const activeTag = (document.activeElement && document.activeElement.tagName) || '';
-        if (['INPUT', 'TEXTAREA'].includes(activeTag)) return;
-
-        const items = (e.clipboardData && e.clipboardData.items) || [];
-        for (const item of items) {
+        if (!e.clipboardData || !e.clipboardData.items) return;
+        for (const item of e.clipboardData.items) {
           if (item.type && item.type.startsWith('image/')) {
             const file = item.getAsFile();
             if (file) {
@@ -5594,23 +5809,19 @@ json.dumps({
       });
 
       window.addEventListener('keydown', (e) => {
-        const activeTag = (document.activeElement && document.activeElement.tagName) || '';
-        const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag);
+        const tag = (e.target && e.target.tagName) || '';
+        const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
 
         if (appState.presentationMode) {
           if (e.key === 'Escape') {
             e.preventDefault();
             exitPresentationMode();
           } else if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
-            if (!appState.presentationInkActive) {
-              e.preventDefault();
-              stepPresentationSlide(1);
-            }
+            e.preventDefault();
+            stepPresentationSlide(1);
           } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-            if (!appState.presentationInkActive) {
-              e.preventDefault();
-              stepPresentationSlide(-1);
-            }
+            e.preventDefault();
+            stepPresentationSlide(-1);
           }
           return;
         }
@@ -5619,78 +5830,51 @@ json.dumps({
 
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
           e.preventDefault();
-          if (e.shiftKey) redoStroke();
-          else undoStroke();
-          return;
-        }
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          undoStroke();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
           e.preventDefault();
           redoStroke();
-          return;
-        }
-
-        if (e.key === 'Delete' || e.key === 'Backspace') {
+        } else if (e.key === 'Delete' || e.key === 'Backspace') {
           if (appState.selectedCardId) {
             const pg = getActivePage();
             if (pg) {
-              pg.slides.forEach(sl => {
-                sl.cards = (sl.cards || []).filter(c => c.id !== appState.selectedCardId);
-              });
-              appState.selectedCardId = null;
-              saveNotebookToLocalStorage();
-              renderActivePageSlides();
+              pg.slides.forEach(sl => deleteCardFromSlide(sl, appState.selectedCardId));
             }
           }
-          return;
+        } else if (e.key.toLowerCase() === 'v') {
+          setTool('select');
+        } else if (e.key.toLowerCase() === 'p') {
+          setTool('pen');
+        } else if (e.key.toLowerCase() === 'h') {
+          setTool('highlighter');
+        } else if (e.key.toLowerCase() === 'e') {
+          setTool('eraser');
+        } else if (e.key.toLowerCase() === 'l') {
+          setTool('lasso');
         }
+      });
 
-        if (e.key.toLowerCase() === 'v') setTool('select');
-        if (e.key.toLowerCase() === 'p') setTool('pen');
-        if (e.key.toLowerCase() === 'h') setTool('highlighter');
-        if (e.key.toLowerCase() === 'e') setTool('eraser');
-        if (e.key.toLowerCase() === 'l') setTool('lasso');
+      document.addEventListener('fullscreenchange', () => {
+        if (!document.fullscreenElement && appState.presentationMode) {
+          exitPresentationMode();
+        }
       });
     }
 
-    /* -----------------------------------------------------------------------
-       15. UTILITY HELPERS (MODALS, DOWNLOADS, TOASTS)
-       ----------------------------------------------------------------------- */
     function openModal(id) {
-      const el = document.getElementById(id);
-      if (el) {
-        el.classList.remove('hidden');
-        el.classList.add('flex');
+      const m = document.getElementById(id);
+      if (m) {
+        m.classList.remove('hidden');
+        m.classList.add('flex');
       }
     }
 
     function closeModal(id) {
-      const el = document.getElementById(id);
-      if (el) {
-        el.classList.add('hidden');
-        el.classList.remove('flex');
+      const m = document.getElementById(id);
+      if (m) {
+        m.classList.add('hidden');
+        m.classList.remove('flex');
       }
-    }
-
-    function downloadJsonObject(obj, filename) {
-      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    }
-
-    function slugify(str) {
-      return String(str || 'engnotes').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'engnotes';
-    }
-
-    function escapeHtml(str) {
-      return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
     }
 
     let toastTimer = null;
@@ -5703,6 +5887,14 @@ json.dumps({
       toastTimer = setTimeout(() => {
         el.style.opacity = '0';
       }, 2800);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
     window.addEventListener('DOMContentLoaded', initEngNotesApp);
