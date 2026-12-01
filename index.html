@@ -408,7 +408,7 @@
       width: 100%;
       height: 100%;
       pointer-events: none;
-      z-index: 25;
+      z-index: 35;
       overflow: visible;
     }
 
@@ -537,6 +537,32 @@
 
     #presentation-hud:hover,
     #presentation-hud:focus-within {
+      opacity: 1 !important;
+    }
+
+    /* Floating Presenter Ink Toolbar (Full Edit-Mode Pen/Highlighter/Eraser/Colors/Undo) */
+    #presentation-ink-palette {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: calc(68px + var(--vvp-bottom-inset, 0px) + env(safe-area-inset-bottom, 0px));
+      z-index: 61;
+      max-width: calc(100vw - 20px);
+      overflow-x: auto;
+      scrollbar-width: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #presentation-ink-palette::-webkit-scrollbar {
+      display: none;
+    }
+
+    #presentation-ink-palette.hud-dimmed {
+      opacity: 0.35;
+    }
+
+    #presentation-ink-palette:hover,
+    #presentation-ink-palette:focus-within {
       opacity: 1 !important;
     }
 
@@ -1093,6 +1119,44 @@
         <span id="focus-toggle-icon">⤢</span>
         <span id="focus-toggle-label">Focus</span>
       </button>
+
+      <!-- Presentation Mode Full Ink Palette (Shown when Ink is active in Presentation View) -->
+      <div id="presentation-ink-palette" class="no-print hidden bg-slate-900/94 backdrop-blur-md border border-slate-700/80 text-white px-2.5 py-1.5 rounded-2xl shadow-2xl flex items-center gap-1.5 text-xs">
+        <button type="button" id="present-tool-pen" onclick="setPresentationInkSubtool('pen')"
+          class="present-ink-tool-btn min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold bg-[#800000] text-white shadow-xs transition shrink-0"
+          title="Pressure-Sensitive Pen">
+          <span>✒️</span>
+          <span class="hidden sm:inline">Pen</span>
+        </button>
+
+        <button type="button" id="present-tool-highlighter" onclick="setPresentationInkSubtool('highlighter')"
+          class="present-ink-tool-btn min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 transition shrink-0"
+          title="Highlighter">
+          <span>🖍️</span>
+          <span class="hidden sm:inline">Highlight</span>
+        </button>
+
+        <button type="button" id="present-tool-eraser" onclick="setPresentationInkSubtool('eraser')"
+          class="present-ink-tool-btn min-h-[34px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-200 hover:bg-slate-800 transition shrink-0"
+          title="Stroke Eraser">
+          <span>🧹</span>
+          <span class="hidden sm:inline">Erase</span>
+        </button>
+
+        <div class="flex items-center gap-1.5 px-2 border-x border-slate-700 shrink-0">
+          <button type="button" onclick="setInkColor('#0f172a')" class="color-swatch w-5 h-5 rounded-full bg-slate-900 border border-slate-400 ring-2 ring-offset-1 ring-offset-slate-900 ring-[#800000]" data-color="#0f172a" title="Black"></button>
+          <button type="button" onclick="setInkColor('#800000')" class="color-swatch w-5 h-5 rounded-full bg-[#800000] border border-rose-300/60" data-color="#800000" title="Lafayette Maroon"></button>
+          <button type="button" onclick="setInkColor('#1e3a8a')" class="color-swatch w-5 h-5 rounded-full bg-blue-800 border border-blue-300/60" data-color="#1e3a8a" title="Navy"></button>
+          <button type="button" onclick="setInkColor('#047857')" class="color-swatch w-5 h-5 rounded-full bg-emerald-600 border border-emerald-300/60" data-color="#047857" title="Emerald"></button>
+          <button type="button" onclick="setInkColor('#d97706')" class="color-swatch w-5 h-5 rounded-full bg-amber-500 border border-amber-200/60" data-color="#d97706" title="Amber"></button>
+          <input id="present-ink-size-slider" type="range" min="2" max="16" value="4" oninput="setInkSize(this.value)" class="w-14 ml-0.5 accent-rose-500 cursor-pointer" title="Stroke Width" />
+        </div>
+
+        <div class="flex items-center gap-0.5 shrink-0">
+          <button type="button" onclick="undoStroke()" class="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-xl text-slate-200 hover:bg-slate-800 font-bold" title="Undo (Ctrl+Z)">↶</button>
+          <button type="button" onclick="redoStroke()" class="min-h-[34px] min-w-[32px] flex items-center justify-center rounded-xl text-slate-200 hover:bg-slate-800 font-bold" title="Redo (Ctrl+Y)">↷</button>
+        </div>
+      </div>
 
       <!-- Presentation Mode Floating Presenter HUD -->
       <div id="presentation-hud" class="no-print hidden bg-slate-900/92 backdrop-blur-md border border-slate-700/80 text-white px-2.5 py-1.5 rounded-2xl shadow-2xl flex items-center gap-1.5 text-xs">
@@ -2348,8 +2412,10 @@
       appState.presentation.active = false;
       document.body.classList.remove('presentation-mode');
       const hud = document.getElementById('presentation-hud');
+      const inkPalette = document.getElementById('presentation-ink-palette');
       const laserDot = document.getElementById('laser-pointer-dot');
       if (hud) hud.classList.add('hidden');
+      if (inkPalette) inkPalette.classList.add('hidden');
       if (laserDot) laserDot.style.display = 'none';
       clearTimeout(appState.presentation.hudTimer);
       setTool('pen');
@@ -2432,28 +2498,50 @@
       appState.presentation.pointerTool = mode;
       const laserBtn = document.getElementById('present-laser-btn');
       const inkBtn = document.getElementById('present-ink-btn');
+      const inkPalette = document.getElementById('presentation-ink-palette');
       const laserDot = document.getElementById('laser-pointer-dot');
 
       if (mode === 'laser') {
         if (laserBtn) laserBtn.className = 'min-h-[38px] px-2.5 rounded-xl bg-red-600 text-white font-semibold flex items-center gap-1 transition';
         if (inkBtn) inkBtn.className = 'min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold flex items-center gap-1 transition';
+        if (inkPalette) inkPalette.classList.add('hidden');
         setTool('select');
       } else {
         if (inkBtn) inkBtn.className = 'min-h-[38px] px-2.5 rounded-xl bg-[#800000] text-white font-semibold flex items-center gap-1 transition';
         if (laserBtn) laserBtn.className = 'min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold flex items-center gap-1 transition';
+        if (inkPalette) inkPalette.classList.remove('hidden');
         if (laserDot) laserDot.style.display = 'none';
-        setTool('pen');
+        setPresentationInkSubtool(appState.tool === 'highlighter' || appState.tool === 'eraser' ? appState.tool : 'pen');
+      }
+      bumpPresentationHudActivity();
+    }
+
+    function setPresentationInkSubtool(subtool) {
+      setTool(subtool);
+      document.querySelectorAll('.present-ink-tool-btn').forEach(btn => {
+        btn.classList.remove('bg-[#800000]', 'text-white', 'shadow-xs');
+        btn.classList.add('text-slate-200', 'hover:bg-slate-800');
+      });
+      const activeBtn = document.getElementById(`present-tool-${subtool}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('text-slate-200', 'hover:bg-slate-800');
+        activeBtn.classList.add('bg-[#800000]', 'text-white', 'shadow-xs');
       }
       bumpPresentationHudActivity();
     }
 
     function bumpPresentationHudActivity() {
       const hud = document.getElementById('presentation-hud');
+      const inkPalette = document.getElementById('presentation-ink-palette');
       if (!hud || !appState.presentation.active) return;
       hud.classList.remove('hud-dimmed');
+      if (inkPalette) inkPalette.classList.remove('hud-dimmed');
       clearTimeout(appState.presentation.hudTimer);
       appState.presentation.hudTimer = setTimeout(() => {
-        if (appState.presentation.active) hud.classList.add('hud-dimmed');
+        if (appState.presentation.active) {
+          hud.classList.add('hud-dimmed');
+          if (inkPalette) inkPalette.classList.add('hud-dimmed');
+        }
       }, 2800);
     }
 
@@ -2542,13 +2630,19 @@
         sw.classList.toggle('ring-offset-1', match);
         sw.classList.toggle('ring-[#800000]', match);
       });
-      if (appState.tool === 'select' || appState.tool === 'eraser' || appState.tool === 'lasso') {
+      if (appState.presentation.active && appState.presentation.pointerTool === 'ink') {
+        if (appState.tool === 'eraser') setPresentationInkSubtool('pen');
+      } else if (appState.tool === 'select' || appState.tool === 'eraser' || appState.tool === 'lasso') {
         setTool('pen');
       }
     }
 
     function setInkSize(val) {
       appState.inkSize = Math.max(1, Math.min(24, Number(val) || 4));
+      const mainSlider = document.getElementById('ink-size-slider');
+      const presentSlider = document.getElementById('present-ink-size-slider');
+      if (mainSlider && mainSlider.value !== String(appState.inkSize)) mainSlider.value = String(appState.inkSize);
+      if (presentSlider && presentSlider.value !== String(appState.inkSize)) presentSlider.value = String(appState.inkSize);
     }
 
     /* -------------------------------------------------------------------------
@@ -3754,11 +3848,20 @@
         if (appState.tool !== 'eraser') {
           appState.previousToolBeforeBarrel = appState.tool;
         }
-        setTool('eraser');
+        if (appState.presentation.active && appState.presentation.pointerTool === 'ink') {
+          setPresentationInkSubtool('eraser');
+        } else {
+          setTool('eraser');
+        }
         if (badge) badge.classList.remove('hidden');
       } else if (!barrelPressed && appState.barrelEraserActive) {
         appState.barrelEraserActive = false;
-        setTool(appState.previousToolBeforeBarrel || 'pen');
+        const restoreTool = appState.previousToolBeforeBarrel || 'pen';
+        if (appState.presentation.active && appState.presentation.pointerTool === 'ink') {
+          setPresentationInkSubtool(restoreTool === 'eraser' ? 'pen' : restoreTool);
+        } else {
+          setTool(restoreTool);
+        }
         if (badge) badge.classList.add('hidden');
       }
     }
