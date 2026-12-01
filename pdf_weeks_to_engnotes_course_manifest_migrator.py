@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-pdf_weeks_to_engnotes_course_manifest_migrator.py
+pdf_weeks_to_engnotes_course_manifest_migrator_3.py
 
 Crawls a directory for PDF files named like "Week01_Monday.pdf" (or "Week 1 - Lecture.pdf", etc.)
 and builds an EngNotes `course-manifest.json` bundle — OR appends a single PDF file into an
@@ -10,49 +10,40 @@ Features:
   - Directory mode (`--input-dir`):
       * One Section per Week (sorted chronologically: Week 01, Week 02, ...)
       * One Page ("notebook") per PDF inside that Week's subsection
+      * Incremental atomic JSON saves after EVERY PDF (safe to Ctrl+C anytime)
+      * Automatic resume: if `--out` already exists, loads it, skips already-converted PDFs
+        (unless `--force` is passed), and continues appending remaining PDFs
   - Single-PDF Append mode (`--append-pdf` + `--manifest`):
       * Parses a single PDF (auto-detecting Week/Day from filename or using `--section` / `--title`)
       * Merges it cleanly into the matching Week section (or creates the section if new)
       * Replaces an existing notebook with the same title if `--replace` is set, or appends it
+  - Ink Mode choice (`--ink-mode`):
+      * `strokes` (default): Vector drawings / freehand paths -> Editable `strokes` on the slide canvas
+      * `raster`: Renders vector ink/drawings into a cropped, compact image card to dramatically
+        reduce JSON manifest size on heavy handwritten PDFs
   - Maximum cross-compatibility per slide:
-      * Vector drawings / freehand paths -> Editable `strokes` on the slide canvas
       * Embedded raster images -> `image` cards positioned at their original coordinates
       * Text blocks (with bold/italic formatting) -> `markdown` cards positioned at their original coordinates
       * Optional fallback background rasterization (`--fallback-bg`)
+  - Real-time verbose logging (`flush=True`):
+      * Logs PDF open, slide-by-slide extraction metrics, PDF close, exact KB/MB written to JSON,
+        and atomic JSON close after every file.
 
 Requirements:
   pip install pymupdf
-
-Usage:
-  # 1. Build a manifest from a directory of WeekXX_Day.pdf files:
-  python3 pdf_weeks_to_engnotes_course_manifest_migrator.py \
-    --input-dir "./Lecture_PDFs" \
-    --out "./course-manifest.json" \
-    --course-id "ME-377" \
-    --course-title "ME 377 — Course Notes"
-
-  # 2. Append a single PDF into an existing course-manifest.json:
-  python3 pdf_weeks_to_engnotes_course_manifest_migrator.py \
-    --append-pdf "./Lecture_PDFs/Week04_Friday.pdf" \
-    --manifest "./course-manifest.json"
-
-  # 3. Append a single PDF with custom section/title (and overwrite if already present):
-  python3 pdf_weeks_to_engnotes_course_manifest_migrator.py \
-    --append-pdf "./Guest_Lecture.pdf" \
-    --manifest "./course-manifest.json" \
-    --section "Week 04" \
-    --title "Week 04 — Guest Lecture" \
-    --replace
 """
 
 import argparse
 import base64
 import json
 import math
+import os
 import re
+import signal
+import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 try:
     import fitz  # PyMuPDF
@@ -61,6 +52,25 @@ except ImportError as exc:
         "PyMuPDF is required to inspect PDF text, raster images, and vector paths.\n"
         "Install it with: pip install pymupdf"
     ) from exc
+
+
+STOP_REQUESTED = False
+
+
+def _handle_sigint(signum: int, frame: Any) -> None:
+    global STOP_REQUESTED
+    if not STOP_REQUESTED:
+        STOP_REQUESTED = True
+        print(
+            "\n[!] Ctrl+C detected — finishing current PDF & atomic JSON save cleanly before exiting...",
+            flush=True
+        )
+    else:
+        print("\n[!] Second Ctrl+C detected — exiting immediately.", flush=True)
+        sys.exit(1)
+
+
+signal.signal(signal.SIGINT, _handle_sigint)
 
 
 SECTION_COLORS = [
@@ -100,16 +110,39 @@ DAY_ORDER = {
 
 
 # ---------------------------------------------------------------------------
+# Byte Formatting & Atomic JSON Checkpoint Writer
+# ---------------------------------------------------------------------------
+def format_size_kb_mb(num_bytes: int) -> str:
+    kb = num_bytes / 1024.0
+    mb = num_bytes / (1024.0 * 1024.0)
+    if mb >= 1.0:
+        return f"{kb:,.1f} KB ({mb:.2f} MB)"
+    return f"{kb:,.1f} KB ({mb:.3f} MB)"
+
+
+def atomic_write_json(out_path: Path, data: Dict[str, Any]) -> int:
+    """
+    Serializes `data` to a temporary file, flushes + fsyncs to disk, closes it,
+    and atomically replaces `out_path` so an interrupted run never corrupts the JSON.
+    Returns total bytes written.
+    """
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.with_name(f".{out_path.name}.tmp")
+    encoded = json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
+
+    with tmp_path.open("wb") as f:
+        f.write(encoded)
+        f.flush()
+        os.fsync(f.fileno())
+
+    os.replace(tmp_path, out_path)
+    return len(encoded)
+
+
+# ---------------------------------------------------------------------------
 # Filename Parsing & Week/Day Sorting
 # ---------------------------------------------------------------------------
 def parse_week_day_filename(pdf_path: Path) -> Tuple[int, str, int, str]:
-    """
-    Parses filenames matching `WeekXX_Day.pdf` (case-insensitive, supports separators
-    like `_`, `-`, or space, e.g., `Week01_Monday.pdf`, `Week 2 - Wed.pdf`).
-
-    Returns:
-      (week_num, week_label, day_sort_key, notebook_title)
-    """
     stem = pdf_path.stem.strip()
     m = re.match(r"^week[\s_-]*0*(\d+)[\s_-]+(.+)$", stem, flags=re.IGNORECASE)
     if m:
@@ -121,7 +154,6 @@ def parse_week_day_filename(pdf_path: Path) -> Tuple[int, str, int, str]:
         notebook_title = f"Week {week_num:02d} — {day_clean}"
         return (week_num, week_label, day_sort, notebook_title)
 
-    # Fallback if a PDF doesn't follow WeekXX_Day naming
     return (999, "Other Materials", 99, stem.replace("_", " "))
 
 
@@ -149,10 +181,6 @@ def compute_pdf_to_slide_transform(
     slide_h: int,
     margin: float = 24.0
 ) -> Tuple[float, float, float]:
-    """
-    Computes uniform scale and centered (offset_x, offset_y) to fit a PDF page
-    cleanly onto an EngNotes slide canvas.
-    """
     usable_w = max(100.0, slide_w - margin * 2)
     usable_h = max(100.0, slide_h - margin * 2)
     scale = min(usable_w / max(1.0, pdf_w), usable_h / max(1.0, pdf_h))
@@ -183,7 +211,7 @@ def map_rect(
 
 
 # ---------------------------------------------------------------------------
-# Vector Paths -> Editable EngNotes Strokes
+# Vector Paths -> Editable EngNotes Strokes OR Rasterized Ink Image Card
 # ---------------------------------------------------------------------------
 def _sample_cubic_bezier(
     p0: fitz.Point,
@@ -224,7 +252,6 @@ def extract_editable_strokes_from_pdf_page(
         if d_rect.is_empty:
             continue
 
-        # Skip full-page white background boxes
         if (d_rect.width * d_rect.height) / page_area > 0.90 and d.get("fill") is not None:
             fill_hex = rgb_tuple_to_hex(d.get("fill"))
             if fill_hex.lower() in ("#ffffff", "#fefefe", "#fafafa"):
@@ -326,6 +353,107 @@ def extract_editable_strokes_from_pdf_page(
             stroke_idx += 1
 
     return strokes, complex_rects
+
+
+def extract_raster_ink_card_from_pdf_page(
+    page: fitz.Page,
+    page_id: str,
+    slide_num: int,
+    scale: float,
+    ox: float,
+    oy: float,
+    slide_w: int,
+    slide_h: int,
+    dpi: int = 144,
+    img_format: str = "png"
+) -> Optional[Dict[str, Any]]:
+    """
+    Renders only the vector drawings / ink annotations on `page` into a single
+    cropped image card positioned at the bounding box of the ink.
+    Text and embedded raster images are stripped from a temporary scratch copy
+    so only the ink/drawings are rasterized without duplicating text or figures.
+    """
+    drawings = page.get_drawings()
+    page_area = max(1.0, page.rect.width * page.rect.height)
+    ink_union = fitz.Rect()
+
+    for d in drawings:
+        d_rect: fitz.Rect = d.get("rect", fitz.Rect())
+        if d_rect.is_empty:
+            continue
+        if (d_rect.width * d_rect.height) / page_area > 0.90 and d.get("fill") is not None:
+            fill_hex = rgb_tuple_to_hex(d.get("fill"))
+            if fill_hex.lower() in ("#ffffff", "#fefefe", "#fafafa"):
+                continue
+        ink_union |= d_rect
+
+    # Also include PDF ink annotations if present
+    for annot in page.annots() or []:
+        if annot.type and annot.type[0] in (8, 15):
+            ink_union |= annot.rect
+
+    if ink_union.is_empty or ink_union.width < 2 or ink_union.height < 2:
+        return None
+
+    # Add small padding around ink bounds
+    pad = 4.0
+    clip_rect = fitz.Rect(
+        max(page.rect.x0, ink_union.x0 - pad),
+        max(page.rect.y0, ink_union.y0 - pad),
+        min(page.rect.x1, ink_union.x1 + pad),
+        min(page.rect.y1, ink_union.y1 + pad),
+    )
+
+    # Render on a temporary single-page scratch PDF with text & embedded images removed
+    # so the rasterized ink card contains ONLY vector strokes/annotations (with alpha transparency).
+    scratch_doc = fitz.open()
+    try:
+        scratch_doc.insert_pdf(page.parent, from_page=page.number, to_page=page.number)
+        scratch_page = scratch_doc[0]
+
+        # Remove embedded raster images from scratch page
+        for img_info in scratch_page.get_images(full=True):
+            try:
+                scratch_page.delete_image(img_info[0])
+            except Exception:
+                pass
+
+        # Redact selectable text blocks with transparent fill so text isn't baked into ink image
+        raw_blocks = scratch_page.get_text("blocks") or []
+        has_text_redactions = False
+        for blk in raw_blocks:
+            if len(blk) >= 7 and blk[6] == 0:
+                t_rect = fitz.Rect(blk[0], blk[1], blk[2], blk[3])
+                if not t_rect.is_empty:
+                    scratch_page.add_redact_annot(t_rect, fill=False)
+                    has_text_redactions = True
+        if has_text_redactions:
+            scratch_page.apply_redactions(images=fitz.PDF_REDACT_IMAGE_NONE)
+
+        use_alpha = img_format == "png"
+        pix = scratch_page.get_pixmap(dpi=dpi, clip=clip_rect, alpha=use_alpha)
+        if img_format == "jpeg":
+            img_bytes = pix.tobytes("jpeg", jpg_quality=85)
+            mime = "image/jpeg"
+        else:
+            img_bytes = pix.tobytes("png")
+            mime = "image/png"
+    finally:
+        scratch_doc.close()
+
+    b64 = base64.b64encode(img_bytes).decode("ascii")
+    x, y, w, h = map_rect(clip_rect, scale, ox, oy, slide_w, slide_h, min_w=24, min_h=24)
+
+    return {
+        "id": f"{page_id}-s{slide_num}-ink-raster",
+        "type": "image",
+        "title": f"Slide {slide_num} Ink Layer",
+        "src": f"data:{mime};base64,{b64}",
+        "x": x,
+        "y": y,
+        "w": w,
+        "h": h
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -524,13 +652,34 @@ def convert_pdf_page_to_slide(
     page_id: str,
     slide_num: int,
     fmt: str = "16:9",
-    fallback_bg: bool = False
+    fallback_bg: bool = False,
+    ink_mode: str = "strokes",
+    raster_dpi: int = 144,
+    raster_format: str = "png"
 ) -> Dict[str, Any]:
     slide_w, slide_h = PAGE_DIMS["a4" if fmt == "a4" else "16:9"]
     pdf_w, pdf_h = page.rect.width, page.rect.height
     scale, ox, oy = compute_pdf_to_slide_transform(pdf_w, pdf_h, slide_w, slide_h, margin=24.0)
 
-    strokes, _ = extract_editable_strokes_from_pdf_page(page, scale, ox, oy)
+    strokes: List[Dict[str, Any]] = []
+    raster_ink_card: Optional[Dict[str, Any]] = None
+
+    if ink_mode == "raster":
+        raster_ink_card = extract_raster_ink_card_from_pdf_page(
+            page=page,
+            page_id=page_id,
+            slide_num=slide_num,
+            scale=scale,
+            ox=ox,
+            oy=oy,
+            slide_w=slide_w,
+            slide_h=slide_h,
+            dpi=raster_dpi,
+            img_format=raster_format
+        )
+    else:
+        strokes, _ = extract_editable_strokes_from_pdf_page(page, scale, ox, oy)
+
     image_cards = extract_image_cards_from_pdf_page(
         doc, page, page_id, slide_num, scale, ox, oy, slide_w, slide_h
     )
@@ -539,7 +688,7 @@ def convert_pdf_page_to_slide(
     )
 
     cards: List[Dict[str, Any]] = []
-    if fallback_bg and not image_cards:
+    if fallback_bg and not image_cards and raster_ink_card is None:
         pix = page.get_pixmap(dpi=150, alpha=False)
         b64 = base64.b64encode(pix.tobytes("png")).decode("ascii")
         x, y, w, h = map_rect(page.rect, scale, ox, oy, slide_w, slide_h)
@@ -556,6 +705,8 @@ def convert_pdf_page_to_slide(
 
     cards.extend(image_cards)
     cards.extend(md_cards)
+    if raster_ink_card is not None:
+        cards.append(raster_ink_card)
 
     return {
         "id": f"{page_id}-s{slide_num}",
@@ -572,20 +723,37 @@ def convert_pdf_to_engnotes_page(
     notebook_title: str,
     fmt: str = "16:9",
     fallback_bg: bool = False,
-    now_ms: Optional[int] = None
-) -> Tuple[Dict[str, Any], int]:
+    ink_mode: str = "strokes",
+    raster_dpi: int = 144,
+    raster_format: str = "png",
+    now_ms: Optional[int] = None,
+    source_rel_path: Optional[str] = None
+) -> Tuple[Dict[str, Any], int, int, int]:
     """
-    Converts an entire PDF file into an EngNotes Page ("notebook") object and returns
-    (page_obj, total_strokes_count).
+    Opens a PDF file, converts every page into an EngNotes Slide, closes the PDF file,
+    and returns:
+      (page_obj, total_strokes_count, total_image_cards, total_markdown_cards)
     """
     if now_ms is None:
         now_ms = int(time.time() * 1000)
 
     slides: List[Dict[str, Any]] = []
     nb_strokes = 0
+    nb_img_cards = 0
+    nb_md_cards = 0
 
-    with fitz.open(pdf_path) as doc:
-        for page_zero_idx in range(len(doc)):
+    t_open = time.perf_counter()
+    print(f"  -> [OPEN]  Opening PDF: {pdf_path.name}", flush=True)
+
+    doc = fitz.open(pdf_path)
+    try:
+        total_pdf_pages = len(doc)
+        print(
+            f"     [INFO]  Opened {pdf_path.name} ({total_pdf_pages} page(s), ink-mode={ink_mode})",
+            flush=True
+        )
+
+        for page_zero_idx in range(total_pdf_pages):
             slide_num = page_zero_idx + 1
             slide_obj = convert_pdf_page_to_slide(
                 doc=doc,
@@ -593,10 +761,33 @@ def convert_pdf_to_engnotes_page(
                 page_id=pg_id,
                 slide_num=slide_num,
                 fmt=fmt,
-                fallback_bg=fallback_bg
+                fallback_bg=fallback_bg,
+                ink_mode=ink_mode,
+                raster_dpi=raster_dpi,
+                raster_format=raster_format
             )
             slides.append(slide_obj)
-            nb_strokes += len(slide_obj["strokes"])
+            s_strokes = len(slide_obj["strokes"])
+            s_imgs = sum(1 for c in slide_obj["cards"] if c.get("type") == "image")
+            s_mds = sum(1 for c in slide_obj["cards"] if c.get("type") == "markdown")
+            nb_strokes += s_strokes
+            nb_img_cards += s_imgs
+            nb_md_cards += s_mds
+
+            ink_summary = (
+                f"{s_strokes} strokes"
+                if ink_mode == "strokes"
+                else ("1 raster ink layer" if any(c["id"].endswith("-ink-raster") for c in slide_obj["cards"]) else "0 ink")
+            )
+            print(
+                f"     [SLIDE] Page {slide_num}/{total_pdf_pages}: "
+                f"{ink_summary}, {s_imgs} image card(s), {s_mds} markdown card(s)",
+                flush=True
+            )
+    finally:
+        doc.close()
+        elapsed = time.perf_counter() - t_open
+        print(f"  <- [CLOSE] Closed PDF: {pdf_path.name} (elapsed: {elapsed:.2f}s)", flush=True)
 
     if not slides:
         slides.append({
@@ -607,7 +798,7 @@ def convert_pdf_to_engnotes_page(
             "strokes": []
         })
 
-    page_obj = {
+    page_obj: Dict[str, Any] = {
         "id": pg_id,
         "title": notebook_title,
         "published": True,
@@ -615,19 +806,96 @@ def convert_pdf_to_engnotes_page(
         "updatedAt": now_ms,
         "slides": slides
     }
-    return page_obj, nb_strokes
+    if source_rel_path:
+        page_obj["sourcePdf"] = source_rel_path
+
+    return page_obj, nb_strokes, nb_img_cards, nb_md_cards
 
 
 # ---------------------------------------------------------------------------
-# Directory Crawler -> Full Manifest Builder
+# Resume / Existing Manifest Helpers
+# ---------------------------------------------------------------------------
+def _section_sort_key(sec: Dict[str, Any], fallback_idx: int) -> Tuple[int, int, str]:
+    title = sec.get("title", "")
+    wnum = parse_week_number_from_label(title)
+    if wnum is not None:
+        return (0, wnum, title.lower())
+    if title.strip().lower() == "other materials":
+        return (2, 999, title.lower())
+    return (1, fallback_idx, title.lower())
+
+
+def _page_day_sort_key(page_obj: Dict[str, Any], fallback_idx: int) -> Tuple[int, str]:
+    title = page_obj.get("title", "")
+    m = re.search(r"(?:—|-|_)\s*([A-Za-z]+)\s*$", title)
+    if m:
+        day_token = m.group(1).lower()
+        if day_token in DAY_ORDER:
+            return (DAY_ORDER[day_token], title.lower())
+    return (50 + fallback_idx, title.lower())
+
+
+def load_or_create_manifest_for_directory(
+    out_path: Path,
+    course_id: str,
+    course_title: str
+) -> Tuple[Dict[str, Any], Set[str], Set[str]]:
+    converted_sources: Set[str] = set()
+    converted_titles: Set[str] = set()
+
+    if out_path.is_file():
+        print(f"[RESUME] Found existing manifest at: {out_path}", flush=True)
+        try:
+            manifest = json.loads(out_path.read_text(encoding="utf-8"))
+            if isinstance(manifest, dict) and isinstance(manifest.get("sections"), list):
+                existing_bytes = out_path.stat().st_size
+                for sec in manifest.get("sections", []):
+                    for sub in sec.get("subsections", []):
+                        for pg in sub.get("pages", []):
+                            if pg.get("sourcePdf"):
+                                converted_sources.add(str(pg["sourcePdf"]).lower())
+                            if pg.get("title"):
+                                converted_titles.add(str(pg["title"]).strip().lower())
+                print(
+                    f"[RESUME] Loaded existing manifest ({format_size_kb_mb(existing_bytes)}, "
+                    f"{len(manifest['sections'])} section(s), {len(converted_titles)} existing notebook(s)).",
+                    flush=True
+                )
+                return manifest, converted_sources, converted_titles
+        except Exception as exc:
+            backup = out_path.with_suffix(f".corrupt-{int(time.time())}.json")
+            out_path.replace(backup)
+            print(
+                f"[WARN] Could not parse existing JSON ({exc}). Backed up to {backup} and starting fresh.",
+                flush=True
+            )
+
+    print(f"[INIT] Initializing new manifest at: {out_path}", flush=True)
+    manifest = {
+        "courseId": course_id,
+        "courseTitle": course_title,
+        "exportedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "iframePresets": DEFAULT_IFRAME_PRESETS,
+        "sections": []
+    }
+    return manifest, converted_sources, converted_titles
+
+
+# ---------------------------------------------------------------------------
+# Directory Crawler -> Incremental Fault-Tolerant Manifest Builder
 # ---------------------------------------------------------------------------
 def build_manifest_from_pdf_directory(
     input_dir: Path,
+    out_path: Path,
     course_id: str,
     course_title: str,
     fmt: str = "16:9",
     recursive: bool = False,
-    fallback_bg: bool = False
+    fallback_bg: bool = False,
+    force_reconvert: bool = False,
+    ink_mode: str = "strokes",
+    raster_dpi: int = 144,
+    raster_format: str = "png"
 ) -> Dict[str, Any]:
     pattern = "**/*.pdf" if recursive else "*.pdf"
     pdf_files = sorted(
@@ -642,112 +910,203 @@ def build_manifest_from_pdf_directory(
     if not pdf_files:
         raise FileNotFoundError(f"No PDF files found in {input_dir} (recursive={recursive}).")
 
-    weeks_map: Dict[Tuple[int, str], List[Tuple[int, str, Path]]] = {}
-    for pdf_path in pdf_files:
-        week_num, week_label, day_sort, notebook_title = parse_week_day_filename(pdf_path)
-        weeks_map.setdefault((week_num, week_label), []).append((day_sort, notebook_title, pdf_path))
+    manifest, converted_sources, converted_titles = load_or_create_manifest_for_directory(
+        out_path=out_path,
+        course_id=course_id,
+        course_title=course_title
+    )
 
-    now_ms = int(time.time() * 1000)
-    sections: List[Dict[str, Any]] = []
-    total_notebooks = 0
-    total_slides = 0
-    total_strokes = 0
+    total_files = len(pdf_files)
+    converted_now = 0
+    skipped_now = 0
+    session_written_bytes = 0
 
-    for s_idx, ((week_num, week_label), items) in enumerate(sorted(weeks_map.items()), start=1):
-        sec_id = f"sec-week-{week_num:02d}" if week_num != 999 else f"sec-other-{s_idx}"
-        items.sort(key=lambda t: (t[0], t[2].name.lower()))
+    print(
+        f"\n[START] Found {total_files} PDF file(s) in {input_dir}\n"
+        f"        Target JSON: {out_path} | Format: {fmt} | Ink mode: {ink_mode} | Fallback BG: {fallback_bg}\n",
+        flush=True
+    )
 
-        pages: List[Dict[str, Any]] = []
-        for p_idx, (_, notebook_title, pdf_path) in enumerate(items, start=1):
-            pg_id = f"pg-w{week_num:02d}-{p_idx}"
-            page_obj, nb_strokes = convert_pdf_to_engnotes_page(
+    for idx, pdf_path in enumerate(pdf_files, start=1):
+        if STOP_REQUESTED:
+            print("[STOP] Halting cleanly before next PDF as requested.", flush=True)
+            break
+
+        week_num, week_label, _, notebook_title = parse_week_day_filename(pdf_path)
+        rel_source = pdf_path.relative_to(input_dir).as_posix()
+
+        already_done = (
+            rel_source.lower() in converted_sources
+            or notebook_title.strip().lower() in converted_titles
+        )
+        if already_done and not force_reconvert:
+            skipped_now += 1
+            print(
+                f"[{idx}/{total_files}] [SKIP] Already in JSON: {rel_source} ('{notebook_title}')",
+                flush=True
+            )
+            continue
+
+        print(
+            f"[{idx}/{total_files}] [WORK] Processing {rel_source} -> [{week_label}] / {notebook_title}",
+            flush=True
+        )
+
+        sections: List[Dict[str, Any]] = manifest.setdefault("sections", [])
+        target_sec: Optional[Dict[str, Any]] = None
+        for sec in sections:
+            sec_title = (sec.get("title") or "").strip()
+            if sec_title.lower() == week_label.lower():
+                target_sec = sec
+                break
+            if week_num != 999 and parse_week_number_from_label(sec_title) == week_num:
+                target_sec = sec
+                break
+
+        if target_sec is None:
+            base_sec_id = (
+                f"sec-week-{week_num:02d}"
+                if week_num != 999
+                else f"sec-other-{len(sections) + 1}"
+            )
+            existing_sec_ids = {s.get("id") for s in sections}
+            sec_id = base_sec_id
+            suffix = 2
+            while sec_id in existing_sec_ids:
+                sec_id = f"{base_sec_id}-{suffix}"
+                suffix += 1
+
+            target_sec = {
+                "id": sec_id,
+                "title": week_label,
+                "color": SECTION_COLORS[len(sections) % len(SECTION_COLORS)],
+                "expanded": (len(sections) == 0),
+                "subsections": [
+                    {
+                        "id": f"{sec_id}-sub-notebooks",
+                        "title": "Notebooks",
+                        "expanded": True,
+                        "pages": []
+                    }
+                ]
+            }
+            sections.append(target_sec)
+            indexed_secs = list(enumerate(sections))
+            indexed_secs.sort(key=lambda pair: _section_sort_key(pair[1], pair[0]))
+            manifest["sections"] = [pair[1] for pair in indexed_secs]
+
+        subsections = target_sec.setdefault("subsections", [])
+        if not subsections:
+            subsections.append({
+                "id": f"{target_sec.get('id', 'sec')}-sub-notebooks",
+                "title": "Notebooks",
+                "expanded": True,
+                "pages": []
+            })
+        target_sub = subsections[0]
+        pages_list: List[Dict[str, Any]] = target_sub.setdefault("pages", [])
+
+        existing_pg_idx = next(
+            (
+                i for i, p in enumerate(pages_list)
+                if str(p.get("sourcePdf") or "").lower() == rel_source.lower()
+                or (p.get("title") or "").strip().lower() == notebook_title.strip().lower()
+            ),
+            None
+        )
+
+        all_page_ids = {
+            pg.get("id")
+            for s in manifest.get("sections", [])
+            for sb in s.get("subsections", [])
+            for pg in sb.get("pages", [])
+        }
+
+        if existing_pg_idx is not None:
+            pg_id = pages_list[existing_pg_idx].get("id") or f"pg-w{week_num:02d}-{existing_pg_idx + 1}"
+        else:
+            prefix = f"pg-w{week_num:02d}" if week_num != 999 else "pg-other"
+            counter = len(pages_list) + 1
+            pg_id = f"{prefix}-{counter}"
+            while pg_id in all_page_ids:
+                counter += 1
+                pg_id = f"{prefix}-{counter}"
+
+        prev_file_bytes = out_path.stat().st_size if out_path.is_file() else 0
+
+        try:
+            page_obj, nb_strokes, nb_imgs, nb_mds = convert_pdf_to_engnotes_page(
                 pdf_path=pdf_path,
                 pg_id=pg_id,
                 notebook_title=notebook_title,
                 fmt=fmt,
                 fallback_bg=fallback_bg,
-                now_ms=now_ms
+                ink_mode=ink_mode,
+                raster_dpi=raster_dpi,
+                raster_format=raster_format,
+                now_ms=int(time.time() * 1000),
+                source_rel_path=rel_source
             )
-            pages.append(page_obj)
-            total_notebooks += 1
-            total_slides += len(page_obj["slides"])
-            total_strokes += nb_strokes
-            print(
-                f"  [OK] {week_label} / {notebook_title} ({pdf_path.name}) "
-                f"-> {len(page_obj['slides'])} slides, {nb_strokes} editable strokes"
-            )
+        except Exception as exc:
+            print(f"  !! [ERROR] Failed converting {rel_source}: {exc}\n", flush=True)
+            continue
 
-        sections.append({
-            "id": sec_id,
-            "title": week_label,
-            "color": SECTION_COLORS[(s_idx - 1) % len(SECTION_COLORS)],
-            "expanded": (s_idx == 1),
-            "subsections": [
-                {
-                    "id": f"{sec_id}-sub-notebooks",
-                    "title": "Notebooks",
-                    "expanded": True,
-                    "pages": pages
-                }
-            ]
-        })
+        if existing_pg_idx is not None:
+            pages_list[existing_pg_idx] = page_obj
+        else:
+            pages_list.append(page_obj)
+            indexed_pages = list(enumerate(pages_list))
+            indexed_pages.sort(key=lambda pair: _page_day_sort_key(pair[1], pair[0]))
+            target_sub["pages"] = [pair[1] for pair in indexed_pages]
 
+        manifest["exportedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+        pdf_payload_bytes = len(json.dumps(page_obj, ensure_ascii=False).encode("utf-8"))
+        total_json_bytes = atomic_write_json(out_path, manifest)
+        delta_bytes = max(0, total_json_bytes - prev_file_bytes)
+
+        converted_sources.add(rel_source.lower())
+        converted_titles.add(notebook_title.strip().lower())
+        converted_now += 1
+        session_written_bytes += pdf_payload_bytes
+
+        print(
+            f"  >> [JSON SAVED & CLOSED] Wrote {format_size_kb_mb(pdf_payload_bytes)} for this PDF "
+            f"(file delta: +{format_size_kb_mb(delta_bytes)}) | "
+            f"Total JSON size: {format_size_kb_mb(total_json_bytes)}\n"
+            f"     Contents: {len(page_obj['slides'])} slide(s), {nb_strokes} strokes, "
+            f"{nb_imgs} image card(s), {nb_mds} markdown card(s)\n",
+            flush=True
+        )
+
+    final_bytes = out_path.stat().st_size if out_path.is_file() else 0
     print(
-        f"\nMigrated {len(sections)} weekly sections, {total_notebooks} PDF notebooks, "
-        f"{total_slides} slides, and {total_strokes} editable strokes."
+        "====================================================================\n"
+        f"[SUMMARY] Converted this run: {converted_now} | Skipped (already done): {skipped_now} | Total scanned: {total_files}\n"
+        f"          Session JSON payload written: {format_size_kb_mb(session_written_bytes)}\n"
+        f"          Final manifest file size:     {format_size_kb_mb(final_bytes)}\n"
+        f"          Saved and closed at:          {out_path}\n"
+        "====================================================================",
+        flush=True
     )
-
-    return {
-        "courseId": course_id,
-        "courseTitle": course_title,
-        "exportedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "iframePresets": DEFAULT_IFRAME_PRESETS,
-        "sections": sections
-    }
+    return manifest
 
 
 # ---------------------------------------------------------------------------
 # Single-PDF Append into Existing Course Manifest
 # ---------------------------------------------------------------------------
-def _section_sort_key(sec: Dict[str, Any], fallback_idx: int) -> Tuple[int, int, str]:
-    title = sec.get("title", "")
-    wnum = parse_week_number_from_label(title)
-    if wnum is not None:
-        return (0, wnum, title.lower())
-    if title.strip().lower() == "other materials":
-        return (2, 999, title.lower())
-    return (1, fallback_idx, title.lower())
-
-
-def _page_day_sort_key(page_obj: Dict[str, Any], fallback_idx: int) -> Tuple[int, str]:
-    title = page_obj.get("title", "")
-    # Extract day part after em-dash/hyphen/underscore if present (e.g., "Week 04 — Friday")
-    m = re.search(r"(?:—|-|_)\s*([A-Za-z]+)\s*$", title)
-    if m:
-        day_token = m.group(1).lower()
-        if day_token in DAY_ORDER:
-            return (DAY_ORDER[day_token], title.lower())
-    return (50 + fallback_idx, title.lower())
-
-
 def append_single_pdf_to_manifest(
     manifest: Dict[str, Any],
     pdf_path: Path,
     fmt: str = "16:9",
     fallback_bg: bool = False,
+    ink_mode: str = "strokes",
+    raster_dpi: int = 144,
+    raster_format: str = "png",
     section_override: Optional[str] = None,
     title_override: Optional[str] = None,
     replace_existing: bool = False
-) -> Dict[str, Any]:
-    """
-    Parses a single PDF file and appends (or replaces) it inside an existing EngNotes
-    `course-manifest.json` structure:
-      - Automatically infers Week section & notebook title from `WeekXX_Day.pdf`, or
-        uses `--section` / `--title` overrides if supplied.
-      - Finds the matching Section (by exact/case-insensitive title or matching Week number),
-        or creates a new Section in chronological order.
-      - Ensures collision-free page/slide/card IDs across the entire manifest.
-    """
+) -> Tuple[Dict[str, Any], int]:
     week_num, inferred_week_label, _, inferred_nb_title = parse_week_day_filename(pdf_path)
 
     target_section_title = section_override.strip() if section_override else inferred_week_label
@@ -759,7 +1118,6 @@ def append_single_pdf_to_manifest(
 
     sections: List[Dict[str, Any]] = manifest.setdefault("sections", [])
 
-    # Locate matching section (by title or by Week XX number)
     target_sec: Optional[Dict[str, Any]] = None
     for sec in sections:
         sec_title = (sec.get("title") or "").strip()
@@ -798,7 +1156,6 @@ def append_single_pdf_to_manifest(
             ]
         }
         sections.append(target_sec)
-        # Keep sections sorted chronologically by Week
         indexed_secs = list(enumerate(sections))
         indexed_secs.sort(key=lambda pair: _section_sort_key(pair[1], pair[0]))
         manifest["sections"] = [pair[1] for pair in indexed_secs]
@@ -815,7 +1172,6 @@ def append_single_pdf_to_manifest(
     target_sub = subsections[0]
     pages_list: List[Dict[str, Any]] = target_sub.setdefault("pages", [])
 
-    # Collect all existing page IDs across the manifest to guarantee unique IDs
     all_page_ids = {
         pg.get("id")
         for sec in manifest.get("sections", [])
@@ -823,7 +1179,6 @@ def append_single_pdf_to_manifest(
         for pg in sub.get("pages", [])
     }
 
-    # Check if a page with the same notebook title already exists in this subsection
     existing_idx: Optional[int] = None
     for idx, pg in enumerate(pages_list):
         if (pg.get("title") or "").strip().lower() == target_notebook_title.lower():
@@ -841,13 +1196,17 @@ def append_single_pdf_to_manifest(
             pg_id = f"{prefix}-{counter}"
 
     now_ms = int(time.time() * 1000)
-    new_page_obj, nb_strokes = convert_pdf_to_engnotes_page(
+    new_page_obj, nb_strokes, nb_imgs, nb_mds = convert_pdf_to_engnotes_page(
         pdf_path=pdf_path,
         pg_id=pg_id,
         notebook_title=target_notebook_title,
         fmt=fmt,
         fallback_bg=fallback_bg,
-        now_ms=now_ms
+        ink_mode=ink_mode,
+        raster_dpi=raster_dpi,
+        raster_format=raster_format,
+        now_ms=now_ms,
+        source_rel_path=pdf_path.name
     )
 
     action_verb = "Appended"
@@ -856,18 +1215,20 @@ def append_single_pdf_to_manifest(
         action_verb = "Replaced"
     else:
         pages_list.append(new_page_obj)
-        # Keep days within the week ordered Mon -> Sun
         indexed_pages = list(enumerate(pages_list))
         indexed_pages.sort(key=lambda pair: _page_day_sort_key(pair[1], pair[0]))
         target_sub["pages"] = [pair[1] for pair in indexed_pages]
 
     manifest["exportedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    pdf_payload_bytes = len(json.dumps(new_page_obj, ensure_ascii=False).encode("utf-8"))
 
     print(
         f"  [OK] {action_verb}: [{target_sec['title']}] / {target_notebook_title} "
-        f"({pdf_path.name}) -> {len(new_page_obj['slides'])} slides, {nb_strokes} editable strokes"
+        f"({pdf_path.name}) -> {len(new_page_obj['slides'])} slides, {nb_strokes} strokes, "
+        f"{nb_imgs} image card(s), {nb_mds} markdown card(s)",
+        flush=True
     )
-    return manifest
+    return manifest, pdf_payload_bytes
 
 
 # ---------------------------------------------------------------------------
@@ -882,7 +1243,7 @@ def main() -> None:
     mode_group = parser.add_mutually_exclusive_group(required=True)
     mode_group.add_argument(
         "--input-dir",
-        help="Directory containing PDFs named like Week01_Monday.pdf (builds a new manifest)"
+        help="Directory containing PDFs named like Week01_Monday.pdf (builds or resumes a manifest)"
     )
     mode_group.add_argument(
         "--append-pdf",
@@ -917,6 +1278,25 @@ def main() -> None:
         help="Target EngNotes slide format (16:9 or a4)"
     )
     parser.add_argument(
+        "--ink-mode",
+        choices=["strokes", "raster"],
+        default="strokes",
+        help="Import PDF vector drawings as editable vector `strokes` (default) or as a compact "
+             "`raster` image card overlay to keep manifest file size small"
+    )
+    parser.add_argument(
+        "--raster-dpi",
+        type=int,
+        default=144,
+        help="DPI used when --ink-mode raster is active (default: 144)"
+    )
+    parser.add_argument(
+        "--raster-format",
+        choices=["png", "jpeg"],
+        default="png",
+        help="Image format for --ink-mode raster: 'png' (transparent background, default) or 'jpeg'"
+    )
+    parser.add_argument(
         "--recursive",
         action="store_true",
         help="Recursively search subdirectories for WeekXX_Day.pdf files (directory mode)"
@@ -925,6 +1305,11 @@ def main() -> None:
         "--fallback-bg",
         action="store_true",
         help="Render a background reference image card on pages that contain no embedded raster images"
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Re-convert and overwrite PDFs even if already present in the output JSON (directory mode)"
     )
     parser.add_argument(
         "--section",
@@ -949,18 +1334,20 @@ def main() -> None:
         if not in_dir.is_dir():
             raise NotADirectoryError(f"Input directory not found: {in_dir}")
 
-        manifest = build_manifest_from_pdf_directory(
+        out_path = Path(args.out or "course-manifest.json").resolve()
+        build_manifest_from_pdf_directory(
             input_dir=in_dir,
+            out_path=out_path,
             course_id=args.course_id,
             course_title=args.course_title,
             fmt=args.format,
             recursive=args.recursive,
-            fallback_bg=args.fallback_bg
+            fallback_bg=args.fallback_bg,
+            force_reconvert=args.force,
+            ink_mode=args.ink_mode,
+            raster_dpi=args.raster_dpi,
+            raster_format=args.raster_format
         )
-        out_path = Path(args.out or "course-manifest.json").resolve()
-        out_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
-        size_mb = out_path.stat().st_size / (1024 * 1024)
-        print(f"Wrote {out_path} ({size_mb:.2f} MB)")
 
     elif args.append_pdf:
         pdf_path = Path(args.append_pdf).resolve()
@@ -974,21 +1361,32 @@ def main() -> None:
         if not manifest_path.is_file():
             raise FileNotFoundError(f"Existing manifest not found: {manifest_path}")
 
+        print(f"[OPEN] Loading existing manifest: {manifest_path}", flush=True)
+        prev_bytes = manifest_path.stat().st_size
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        manifest = append_single_pdf_to_manifest(
+
+        manifest, payload_bytes = append_single_pdf_to_manifest(
             manifest=manifest,
             pdf_path=pdf_path,
             fmt=args.format,
             fallback_bg=args.fallback_bg,
+            ink_mode=args.ink_mode,
+            raster_dpi=args.raster_dpi,
+            raster_format=args.raster_format,
             section_override=args.section,
             title_override=args.title,
             replace_existing=args.replace
         )
 
         out_path = Path(args.out).resolve() if args.out else manifest_path
-        out_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
-        size_mb = out_path.stat().st_size / (1024 * 1024)
-        print(f"Updated {out_path} ({size_mb:.2f} MB)")
+        total_bytes = atomic_write_json(out_path, manifest)
+        delta_bytes = max(0, total_bytes - prev_bytes)
+        print(
+            f"  >> [JSON SAVED & CLOSED] Wrote {format_size_kb_mb(payload_bytes)} for this PDF "
+            f"(file delta: +{format_size_kb_mb(delta_bytes)}) | "
+            f"Total JSON size: {format_size_kb_mb(total_bytes)} at {out_path}",
+            flush=True
+        )
 
 
 if __name__ == "__main__":
