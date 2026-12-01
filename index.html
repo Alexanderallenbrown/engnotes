@@ -224,6 +224,21 @@
       transition: box-shadow 0.15s ease;
     }
 
+    /* Clean frameless look for Markdown & SVG cards when unselected, in Presentation Mode, or in PDF */
+    .canvas-card[data-card-type="markdown"],
+    .canvas-card[data-card-type="svg-figure"] {
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .canvas-card[data-card-type="markdown"]:hover,
+    .canvas-card[data-card-type="markdown"].selected,
+    .canvas-card[data-card-type="svg-figure"]:hover,
+    .canvas-card[data-card-type="svg-figure"].selected {
+      background: rgba(255, 255, 255, 0.96);
+      box-shadow: 0 6px 20px -4px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.1);
+    }
+
     .canvas-card.selected {
       outline: 2.5px solid var(--accent);
       box-shadow: 0 14px 30px -6px rgba(128, 0, 0, 0.25);
@@ -240,6 +255,7 @@
       background: transparent !important;
       box-shadow: none !important;
       border-radius: 4px;
+      overflow: visible;
     }
 
     .canvas-card[data-card-type="image"].selected,
@@ -254,45 +270,83 @@
       outline-offset: 2px;
     }
 
-    .image-delete-fab {
+    /* Floating Image Toolbar (Crop & Delete) */
+    .image-floating-actions {
       position: absolute;
-      top: 6px;
-      right: 6px;
-      width: 26px;
-      height: 26px;
-      border-radius: 9999px;
-      background: rgba(15, 23, 42, 0.82);
-      color: #ffffff;
-      font-size: 12px;
-      font-weight: 700;
+      top: -34px;
+      right: 0;
       display: flex;
       align-items: center;
-      justify-content: center;
-      z-index: 39;
+      gap: 4px;
+      z-index: 41;
       opacity: 0;
-      pointer-events: auto;
-      transition: opacity 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
-    }
-
-    .image-delete-fab:hover {
-      background: #dc2626;
-      transform: scale(1.08);
-    }
-
-    .canvas-card[data-card-type="image"]:hover .image-delete-fab,
-    .canvas-card[data-card-type="image"].selected .image-delete-fab,
-    body.mode-select .canvas-card[data-card-type="image"] .image-delete-fab {
-      opacity: 1;
-    }
-
-    .card-controls {
-      opacity: 0.96;
-      pointer-events: auto;
+      pointer-events: none;
       transition: opacity 0.15s ease;
     }
 
-    /* 4-Corner Touch & Stylus Friendly Resize Handles */
+    .canvas-card[data-card-type="image"]:hover .image-floating-actions,
+    .canvas-card[data-card-type="image"].selected .image-floating-actions,
+    body.mode-select .canvas-card[data-card-type="image"] .image-floating-actions {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Interactive Image Crop Overlay */
+    .image-crop-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 45;
+      background: rgba(15, 23, 42, 0.45);
+      touch-action: none;
+    }
+
+    .image-crop-window {
+      position: absolute;
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.48), 0 0 0 1.5px var(--accent);
+      cursor: move;
+      touch-action: none;
+    }
+
+    .crop-handle {
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      background: #ffffff;
+      border: 2.5px solid var(--accent);
+      border-radius: 3px;
+      z-index: 46;
+      touch-action: none;
+    }
+
+    .crop-handle-nw { top: -8px; left: -8px; cursor: nwse-resize; }
+    .crop-handle-ne { top: -8px; right: -8px; cursor: nesw-resize; }
+    .crop-handle-sw { bottom: -8px; left: -8px; cursor: nesw-resize; }
+    .crop-handle-se { bottom: -8px; right: -8px; cursor: nwse-resize; }
+
+    /* Auto-Hiding Card Title Bars */
+    .card-controls {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.16s ease;
+      background: rgba(250, 250, 249, 0.96);
+      backdrop-filter: blur(8px);
+    }
+
+    .canvas-card:hover .card-controls,
+    .canvas-card.selected .card-controls,
+    .canvas-card:focus-within .card-controls,
+    body.mode-select .canvas-card .card-controls {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* 4-Corner Touch & Stylus Friendly Resize Handles (Hidden until hover/selected, and never shown in Present/PDF) */
     .resize-handle {
       position: absolute;
       width: 22px;
@@ -301,18 +355,18 @@
       border: 3px solid var(--accent);
       border-radius: 50%;
       z-index: 38;
-      opacity: 0.95;
-      transition: transform 0.1s ease, background-color 0.1s ease;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.14s ease, transform 0.1s ease, background-color 0.1s ease;
       box-shadow: 0 2px 6px rgba(15, 23, 42, 0.26);
       touch-action: none;
     }
 
-    @media (hover: hover) {
-      .resize-handle { opacity: 0; }
-      .canvas-card:hover .resize-handle,
-      .canvas-card.selected .resize-handle,
-      body.mode-select .canvas-card .resize-handle,
-      .canvas-card[data-card-type="iframe"] .resize-handle { opacity: 1; }
+    .canvas-card:hover .resize-handle,
+    .canvas-card.selected .resize-handle,
+    body.mode-select .canvas-card .resize-handle {
+      opacity: 1;
+      pointer-events: auto;
     }
 
     .resize-handle:hover, .resize-handle:active {
@@ -324,6 +378,28 @@
     .resize-ne { top: -10px; right: -10px; cursor: nesw-resize; }
     .resize-sw { bottom: -10px; left: -10px; cursor: nesw-resize; }
     .resize-se { bottom: -10px; right: -10px; cursor: nwse-resize; }
+
+    /* Suppress all selection outlines, handles, and floating bars in Presentation Mode */
+    body.presentation-mode .canvas-card,
+    body.presentation-mode .canvas-card.selected,
+    body.presentation-mode .canvas-card:hover {
+      outline: none !important;
+      box-shadow: none !important;
+    }
+
+    body.presentation-mode .canvas-card[data-card-type="markdown"],
+    body.presentation-mode .canvas-card[data-card-type="svg-figure"] {
+      background: transparent !important;
+    }
+
+    body.presentation-mode .card-controls,
+    body.presentation-mode .resize-handle,
+    body.presentation-mode .image-floating-actions,
+    body.presentation-mode .image-crop-overlay {
+      display: none !important;
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
 
     /* SVG Ink Layer */
     .ink-svg-layer {
@@ -589,8 +665,21 @@
         overflow: visible !important;
         height: auto !important;
       }
-      .no-print, #app-shell {
+      .no-print, #app-shell,
+      .card-controls, .resize-handle, .image-floating-actions, .image-crop-overlay {
         display: none !important;
+      }
+      .canvas-card,
+      .canvas-card.selected,
+      .canvas-card.lasso-selected {
+        outline: none !important;
+        box-shadow: none !important;
+        border: none !important;
+      }
+      .canvas-card[data-card-type="markdown"],
+      .canvas-card[data-card-type="svg-figure"],
+      .canvas-card[data-card-type="image"] {
+        background: transparent !important;
       }
       #print-pages-container {
         display: block !important;
@@ -1473,6 +1562,7 @@
       notebook: null,
       activePageId: 'page-w1-mon',
       selectedCardId: null,
+      croppingCardId: null,
       editingMarkdownCardId: null,
       pendingCodeOutputCardId: null,
       redoStack: [],
@@ -2598,31 +2688,85 @@
       }
 
       if (isImageCard) {
-        // Seamless pasted/dropped image: zero title bar, zero border box, draggable image body + hover/selected handles
+        // Seamless pasted/dropped image with floating Crop / Reset / Delete actions on hover or selection
+        const isCropping = appState.croppingCardId === card.id;
+        const hasCrop = card.crop && (card.crop.left > 0.005 || card.crop.top > 0.005 || card.crop.right < 0.995 || card.crop.bottom < 0.995);
+
+        const floatActions = document.createElement('div');
+        floatActions.className = 'image-floating-actions no-print';
+
+        const cropBtn = document.createElement('button');
+        cropBtn.type = 'button';
+        cropBtn.className = isCropping
+          ? 'px-2.5 py-1 rounded-full bg-[#800000] text-white text-[11px] font-bold shadow-md'
+          : 'px-2.5 py-1 rounded-full bg-slate-900/85 hover:bg-[#800000] text-white text-[11px] font-bold shadow-md transition';
+        cropBtn.textContent = isCropping ? '✓ Done Crop' : '✂ Crop';
+        cropBtn.title = 'Crop whitespace around image';
+        cropBtn.onpointerdown = (e) => e.stopPropagation();
+        cropBtn.onclick = (e) => {
+          e.stopPropagation();
+          appState.selectedCardId = card.id;
+          appState.croppingCardId = isCropping ? null : card.id;
+          renderActivePageSlides();
+        };
+        floatActions.appendChild(cropBtn);
+
+        if (hasCrop && !isCropping) {
+          const resetCropBtn = document.createElement('button');
+          resetCropBtn.type = 'button';
+          resetCropBtn.className = 'px-2 py-1 rounded-full bg-slate-700/85 hover:bg-slate-900 text-white text-[10px] font-semibold shadow-md transition';
+          resetCropBtn.textContent = 'Reset';
+          resetCropBtn.title = 'Restore full uncropped image';
+          resetCropBtn.onpointerdown = (e) => e.stopPropagation();
+          resetCropBtn.onclick = (e) => {
+            e.stopPropagation();
+            resetImageCardCrop(card);
+          };
+          floatActions.appendChild(resetCropBtn);
+        }
+
         const delFab = document.createElement('button');
         delFab.type = 'button';
-        delFab.className = 'image-delete-fab no-print';
+        delFab.className = 'w-6 h-6 rounded-full bg-slate-900/85 hover:bg-red-600 text-white text-xs font-bold flex items-center justify-center shadow-md transition';
         delFab.textContent = '✕';
         delFab.title = 'Remove Image';
         delFab.onpointerdown = (e) => e.stopPropagation();
         delFab.onclick = (e) => {
           e.stopPropagation();
+          if (appState.croppingCardId === card.id) appState.croppingCardId = null;
           slide.cards = slide.cards.filter(c => c.id !== card.id);
           saveNotebookToLocalStorage();
           renderActivePageSlides();
         };
-        el.appendChild(delFab);
+        floatActions.appendChild(delFab);
+        el.appendChild(floatActions);
 
         const body = document.createElement('div');
-        body.className = 'w-full h-full relative';
+        body.className = 'w-full h-full relative overflow-hidden rounded-[4px]';
 
         const img = document.createElement('img');
         img.src = card.src;
         img.alt = card.title || 'Slide figure';
-        img.className = 'w-full h-auto block select-none rounded-[4px]';
+        img.className = 'block select-none';
         img.draggable = false;
 
+        if (!isCropping && hasCrop) {
+          const c = card.crop;
+          const cw = Math.max(0.05, c.right - c.left);
+          const ch = Math.max(0.05, c.bottom - c.top);
+          img.style.position = 'absolute';
+          img.style.width = `${(100 / cw).toFixed(3)}%`;
+          img.style.height = `${(100 / ch).toFixed(3)}%`;
+          img.style.maxWidth = 'none';
+          img.style.left = `${(-c.left / cw * 100).toFixed(3)}%`;
+          img.style.top = `${(-c.top / ch * 100).toFixed(3)}%`;
+        } else {
+          img.style.width = '100%';
+          img.style.height = 'auto';
+        }
+
         img.addEventListener('pointerdown', (e) => {
+          if (appState.croppingCardId === card.id) return;
           if (appState.tool === 'select' || appState.selectedCardId === card.id) {
             appState.selectedCardId = card.id;
             startCardDrag(e, slide, card);
@@ -2635,11 +2779,16 @@
         });
 
         body.appendChild(img);
+
+        if (isCropping) {
+          body.appendChild(buildInteractiveCropOverlay(card, body));
+        }
+
         el.appendChild(body);
       } else {
-        // Standard Header Bar for Markdown, Code Block, SVG Figure, and Iframe Cards
+        // Auto-Hiding Header Bar for Markdown, Code Block, SVG Figure, and Iframe Cards
         const header = document.createElement('div');
-        header.className = 'card-controls no-print flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-stone-50 border-b border-stone-200 rounded-t-[10px] cursor-move text-[11px] font-semibold text-slate-600 select-none shrink-0';
+        header.className = 'card-controls no-print flex items-center justify-between gap-1.5 px-2.5 py-1 border-b border-stone-200/90 rounded-t-[10px] cursor-move text-[11px] font-semibold text-slate-600 select-none shrink-0';
 
         const iconMap = {
           markdown: 'M↓',
@@ -2677,7 +2826,7 @@
             }
           };
           titleWrap.appendChild(titleInput);
-        } else {
+        } else if (card.type !== 'markdown') {
           const titleSpan = document.createElement('span');
           titleSpan.className = 'truncate';
           titleSpan.textContent = card.title || card.type;
@@ -2792,10 +2941,10 @@
 
         // Card Body
         const body = document.createElement('div');
-        body.className = 'relative flex-1 w-full overflow-hidden rounded-b-[10px]';
+        body.className = 'relative flex-1 w-full overflow-hidden rounded-[10px]';
 
         if (card.type === 'markdown') {
-          body.className += ' p-3.5 overflow-y-auto md-rendered text-sm text-slate-800 bg-white';
+          body.className += ' p-3.5 overflow-y-auto md-rendered text-sm text-slate-800 bg-transparent';
           const rawMd = card.content || '';
           body.innerHTML = (window.marked && marked.parse) ? marked.parse(rawMd) : escapeHtml(rawMd);
           body.ondblclick = () => openMarkdownEditor(card.id);
@@ -2871,7 +3020,7 @@
             body.appendChild(outWrap);
           }
         } else if (card.type === 'svg-figure') {
-          body.className += ' bg-white flex items-center justify-center p-2';
+          body.className += ' bg-transparent flex items-center justify-center p-2';
           body.innerHTML = card.svgMarkup || '';
         } else if (card.type === 'iframe') {
           body.className += ' bg-slate-100';
@@ -2925,15 +3074,162 @@
         el.appendChild(body);
       }
 
-      // 4-Corner Proportional Resize Handles
-      ['nw', 'ne', 'sw', 'se'].forEach(corner => {
-        const handle = document.createElement('div');
-        handle.className = `resize-handle resize-${corner} no-print`;
-        handle.addEventListener('pointerdown', (e) => startCardCornerResize(e, slide, card, corner));
-        el.appendChild(handle);
-      });
+      // 4-Corner Proportional Resize Handles (Hidden while actively cropping an image)
+      if (appState.croppingCardId !== card.id) {
+        ['nw', 'ne', 'sw', 'se'].forEach(corner => {
+          const handle = document.createElement('div');
+          handle.className = `resize-handle resize-${corner} no-print`;
+          handle.addEventListener('pointerdown', (e) => startCardCornerResize(e, slide, card, corner));
+          el.appendChild(handle);
+        });
+      }
 
       return el;
+    }
+
+    function buildInteractiveCropOverlay(card, containerEl) {
+      // Expand card back to full uncropped geometry while editing crop bounds
+      if (card.crop && !card._cropBackup) {
+        const c = card.crop;
+        const cw = Math.max(0.05, c.right - c.left);
+        const ch = Math.max(0.05, c.bottom - c.top);
+        const fullW = card.w / cw;
+        const fullH = card.h / ch;
+        card._cropBackup = { ...c };
+        card.x = Math.round(card.x - c.left * fullW);
+        card.y = Math.round(card.y - c.top * fullH);
+        card.w = Math.round(fullW);
+        card.h = Math.round(fullH);
+        const parentCard = containerEl.closest('.canvas-card');
+        if (parentCard) {
+          parentCard.style.left = `${card.x}px`;
+          parentCard.style.top = `${card.y}px`;
+          parentCard.style.width = `${card.w}px`;
+          parentCard.style.height = `${card.h}px`;
+        }
+      }
+
+      const crop = card._cropBackup ? { ...card._cropBackup } : { left: 0.08, top: 0.08, right: 0.92, bottom: 0.92 };
+      delete card._cropBackup;
+
+      const overlay = document.createElement('div');
+      overlay.className = 'image-crop-overlay no-print';
+
+      const win = document.createElement('div');
+      win.className = 'image-crop-window';
+
+      const syncWindowBox = () => {
+        win.style.left = `${(crop.left * 100).toFixed(2)}%`;
+        win.style.top = `${(crop.top * 100).toFixed(2)}%`;
+        win.style.width = `${((crop.right - crop.left) * 100).toFixed(2)}%`;
+        win.style.height = `${((crop.bottom - crop.top) * 100).toFixed(2)}%`;
+      };
+      syncWindowBox();
+
+      const commitCropBounds = () => {
+        card.crop = { ...crop };
+      };
+      commitCropBounds();
+
+      // Drag crop window interior
+      win.addEventListener('pointerdown', (e) => {
+        if (e.target.classList.contains('crop-handle')) return;
+        e.stopPropagation();
+        e.preventDefault();
+        const rect = overlay.getBoundingClientRect();
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const orig = { ...crop };
+        const wSpan = orig.right - orig.left;
+        const hSpan = orig.bottom - orig.top;
+
+        const onMove = (ev) => {
+          const dx = (ev.clientX - startX) / Math.max(1, rect.width);
+          const dy = (ev.clientY - startY) / Math.max(1, rect.height);
+          const nextL = Math.max(0, Math.min(1 - wSpan, orig.left + dx));
+          const nextT = Math.max(0, Math.min(1 - hSpan, orig.top + dy));
+          crop.left = nextL;
+          crop.right = nextL + wSpan;
+          crop.top = nextT;
+          crop.bottom = nextT + hSpan;
+          syncWindowBox();
+          commitCropBounds();
+        };
+
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+
+      // Drag 4 crop corners
+      ['nw', 'ne', 'sw', 'se'].forEach(corner => {
+        const h = document.createElement('div');
+        h.className = `crop-handle crop-handle-${corner}`;
+        h.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          const rect = overlay.getBoundingClientRect();
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const orig = { ...crop };
+
+          const onMove = (ev) => {
+            const dx = (ev.clientX - startX) / Math.max(1, rect.width);
+            const dy = (ev.clientY - startY) / Math.max(1, rect.height);
+            if (corner.includes('w')) crop.left = Math.max(0, Math.min(orig.right - 0.08, orig.left + dx));
+            if (corner.includes('e')) crop.right = Math.min(1, Math.max(orig.left + 0.08, orig.right + dx));
+            if (corner.includes('n')) crop.top = Math.max(0, Math.min(orig.bottom - 0.08, orig.top + dy));
+            if (corner.includes('s')) crop.bottom = Math.min(1, Math.max(orig.top + 0.08, orig.bottom + dy));
+            syncWindowBox();
+            commitCropBounds();
+          };
+
+          const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        });
+        win.appendChild(h);
+      });
+
+      overlay.appendChild(win);
+      return overlay;
+    }
+
+    function applyFinalizedImageCropGeometry(card) {
+      if (!card || !card.crop) return;
+      const c = card.crop;
+      const cw = Math.max(0.05, c.right - c.left);
+      const ch = Math.max(0.05, c.bottom - c.top);
+      const origW = card.w;
+      const origH = card.h || (card.w * 0.75);
+      card.x = Math.round(card.x + c.left * origW);
+      card.y = Math.round(card.y + c.top * origH);
+      card.w = Math.max(60, Math.round(origW * cw));
+      card.h = Math.max(45, Math.round(origH * ch));
+      saveNotebookToLocalStorage();
+    }
+
+    function resetImageCardCrop(card) {
+      if (!card || !card.crop) return;
+      const c = card.crop;
+      const cw = Math.max(0.05, c.right - c.left);
+      const ch = Math.max(0.05, c.bottom - c.top);
+      const fullW = card.w / cw;
+      const fullH = (card.h || card.w * 0.75) / ch;
+      card.x = Math.round(card.x - c.left * fullW);
+      card.y = Math.round(card.y - c.top * fullH);
+      card.w = Math.round(fullW);
+      card.h = Math.round(fullH);
+      delete card.crop;
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+      showToast('Restored full image');
     }
 
     function getPrismLanguageKey(langLabel) {
@@ -3556,7 +3852,18 @@
         }
 
         // Clear card selection on empty canvas tap
-        if (appState.selectedCardId) {
+        if (appState.selectedCardId || appState.croppingCardId) {
+          if (appState.croppingCardId) {
+            const pg = getActivePage();
+            if (pg) {
+              for (const sl of pg.slides) {
+                const c = (sl.cards || []).find(item => item.id === appState.croppingCardId);
+                if (c) applyFinalizedImageCropGeometry(c);
+              }
+            }
+            appState.croppingCardId = null;
+            renderActivePageSlides();
+          }
           appState.selectedCardId = null;
           document.querySelectorAll('.canvas-card.selected').forEach(c => c.classList.remove('selected'));
         }
