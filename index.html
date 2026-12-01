@@ -5471,6 +5471,30 @@ json.dumps({
       }
 
       const triggerPrintDialog = () => {
+        // 1. Replace YouTube embeds in the print clone with their high-res thumbnail + clickable link
+        //    (browsers never print cross-origin YouTube <video> players)
+        printBox.querySelectorAll('.card-iframe').forEach(cardEl => {
+          const iframe = cardEl.querySelector('iframe');
+          if (!iframe) return;
+          const src = iframe.getAttribute('src') || '';
+          const title = iframe.getAttribute('title') || 'Interactive Embed';
+          const ytMatch = src.match(/youtube(?:-nocookie)?\.com\/embed\/([A-Za-z0-9_-]{11})/);
+
+          if (ytMatch) {
+            const vid = ytMatch[1];
+            const watchUrl = `https://www.youtube.com/watch?v=${vid}`;
+            cardEl.innerHTML = `
+              <div style="width:100%;height:100%;display:flex;flex-direction:column;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#0f172a;color:#fff;">
+                <img src="https://i.ytimg.com/vi/${vid}/hqdefault.jpg" style="width:100%;flex:1;object-fit:cover;" />
+                <div style="padding:8px 12px;background:#f8fafc;color:#0f172a;font-size:12px;display:flex;justify-content:space-between;align-items:center;">
+                  <strong>▶ ${escapeHtml(title)}</strong>
+                  <span style="font-family:monospace;font-size:11px;color:#800000;">${watchUrl}</span>
+                </div>
+              </div>`;
+          }
+        });
+
+        // 2. Wait for all <img> elements (including newly injected YouTube thumbnails)
         const imgs = Array.from(printBox.querySelectorAll('img'));
         const pendingImgs = imgs
           .filter(img => !img.complete)
@@ -5479,7 +5503,21 @@ json.dumps({
             img.onerror = res;
           }));
 
-        Promise.all(pendingImgs).then(() => {
+        // 3. Wait for remaining <iframe> elements to finish loading (with a 2.5s safety timeout)
+        const iframes = Array.from(printBox.querySelectorAll('iframe'));
+        const pendingIframes = iframes.map(ifr => new Promise(res => {
+          let settled = false;
+          const done = () => {
+            if (settled) return;
+            settled = true;
+            setTimeout(res, 450); // allow JS/canvas inside the iframe to paint after load
+          };
+          ifr.addEventListener('load', done, { once: true });
+          ifr.addEventListener('error', done, { once: true });
+          setTimeout(done, 2500);
+        }));
+
+        Promise.all([...pendingImgs, ...pendingIframes]).then(() => {
           requestAnimationFrame(() => window.print());
         });
       };
