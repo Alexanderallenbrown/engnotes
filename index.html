@@ -479,6 +479,38 @@
       overflow-x: auto;
     }
 
+    #bottom-tool-dock.dock-collapsed #bottom-dock-items,
+    #presentation-ink-palette.dock-collapsed #pres-ink-items {
+      display: none !important;
+    }
+
+    #bottom-tool-dock.dock-collapsed,
+    #presentation-ink-palette.dock-collapsed {
+      padding: 5px 10px;
+    }
+
+    .toolbar-drag-handle {
+      cursor: grab;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px 5px;
+      border-radius: 9999px;
+      color: #64748b;
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: -1px;
+      user-select: none;
+      touch-action: none;
+    }
+    .toolbar-drag-handle:hover {
+      background: #f1f5f9;
+      color: #0f172a;
+    }
+    .toolbar-drag-handle:active {
+      cursor: grabbing;
+    }
+
     .dock-btn {
       display: inline-flex;
       align-items: center;
@@ -654,211 +686,205 @@
 <body>
 
   <!-- =====================================================================
-       TOP NAVIGATION BAR (LAFAYETTE MAROON & WHITE THEME)
+       TOP NAVIGATION BAR
        ===================================================================== -->
-  <header id="top-navbar" class="h-[52px] w-full bg-white border-b border-slate-200 px-3 flex items-center justify-between gap-2 z-50 relative shadow-2xs">
-    <!-- Left: Drawer Toggle & Brand -->
-    <div class="flex items-center gap-2.5 min-w-0">
-      <button id="toggle-drawer-btn" type="button" onclick="toggleNotebookDrawer()" class="p-2 rounded-lg text-white font-bold text-xs flex items-center gap-1.5 shadow-2xs transition cursor-pointer" style="background-color: #800000;" title="Toggle Course Notebook Drawer">
+  <header id="top-navbar" class="h-[52px] bg-white border-b border-slate-300 px-3 flex items-center justify-between gap-2 z-50 relative select-none">
+    <!-- Left: Drawer Toggle, Brand & Breadcrumb -->
+    <div class="flex items-center gap-2 min-w-0">
+      <button type="button" onclick="toggleNotebookDrawer()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0" title="Toggle Course Notebook Drawer">
         <span>☰</span>
         <span class="hidden sm:inline">Notebook</span>
       </button>
 
-      <div class="flex items-center gap-2 min-w-0">
-        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: #800000;"></span>
-        <span class="font-extrabold tracking-tight text-sm sm:text-base text-slate-900 truncate">EngNotes</span>
-        <span id="breadcrumb-label" class="hidden md:inline-block text-xs text-slate-500 font-medium truncate max-w-[320px] border-l border-slate-200 pl-2">
-          Week 1 / Monday
-        </span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span class="w-6 h-6 rounded-lg text-white font-extrabold text-xs flex items-center justify-center shadow-2xs" style="background-color:#800000;">E</span>
+        <span class="font-extrabold text-sm tracking-tight text-slate-900 hidden md:inline">EngNotes</span>
       </div>
+
+      <span class="text-slate-300 hidden md:inline">/</span>
+      <span id="breadcrumb-label" class="text-xs font-semibold text-slate-600 truncate max-w-[160px] sm:max-w-[260px]">Week 1 / Monday</span>
     </div>
 
-    <!-- Center: Format Switcher & Active Stylus Mode -->
-    <div class="flex items-center gap-1.5">
-      <div class="hidden sm:flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs font-semibold">
-        <button id="fmt-16-9-btn" type="button" onclick="setActiveSlideFormat('16:9')" class="px-2.5 py-1 rounded-md transition cursor-pointer">16:9</button>
-        <button id="fmt-a4-btn" type="button" onclick="setActiveSlideFormat('a4')" class="px-2.5 py-1 rounded-md transition cursor-pointer">A4</button>
+    <!-- Center: Slide Format (16:9 / A4) & Engineering Paper Grid -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] font-bold">
+        <button id="fmt-16-9-btn" type="button" onclick="setActiveSlideFormat('16:9')" class="px-2.5 py-1 rounded-md bg-white text-[#800000] shadow-2xs transition cursor-pointer" title="16:9 Widescreen Lecture Slide">16:9</button>
+        <button id="fmt-a4-btn" type="button" onclick="setActiveSlideFormat('a4')" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer" title="A4 Portrait Worksheet">A4</button>
       </div>
 
-      <button id="grid-cycle-btn" type="button" onclick="cycleActiveSlideGrid()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition cursor-pointer" title="Cycle Slide Paper Pattern (Dots / Grid / Ruled / Blank)">
+      <button id="grid-cycle-btn" type="button" onclick="cycleActiveSlideGrid()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer hidden sm:inline-flex" title="Cycle Engineering Paper Background">
         ⠿ Dots
       </button>
 
-      <button id="stylus-only-btn" type="button" onclick="togglePenOnlyMode()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold border border-slate-200 transition cursor-pointer" title="Active Stylus Palm Rejection (Windows Surface Pen, Samsung S Pen, Apple Pencil)">
-        ✒ Stylus
+      <button id="stylus-only-btn" type="button" onclick="togglePenOnlyMode()" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-[11px] font-bold cursor-pointer hidden lg:inline-flex" title="Active Stylus Only Mode (Palm Rejection)">
+        ✒ Stylus Only
       </button>
     </div>
 
-    <!-- Right: Actions (Present, Sync/Publish, Export PDF) -->
-    <div class="flex items-center gap-1.5">
-      <button type="button" onclick="enterPresentationMode()" class="px-3 py-1.5 rounded-lg text-white text-xs font-bold shadow-2xs hover:opacity-95 transition cursor-pointer flex items-center gap-1" style="background-color: #800000;" title="Enter Fullscreen Presentation View (F5)">
+    <!-- Right: Storage Indicator, Publish, PDF & Present -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <span id="storage-status-label" class="text-[10px] font-medium text-slate-400 hidden xl:inline mr-1">IndexedDB Ready</span>
+
+      <button type="button" onclick="openSyncModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer" title="GitHub Pages Course Manifest Sync">
+        ☁ Sync
+      </button>
+
+      <button type="button" onclick="exportToPDF()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer hidden sm:inline-flex" title="Export Vector PDF">
+        PDF
+      </button>
+
+      <button type="button" onclick="enterPresentationMode()" class="px-3 py-1.5 rounded-lg text-white text-xs font-bold shadow-2xs cursor-pointer flex items-center gap-1" style="background-color:#800000;" title="Enter Fullscreen Lecture Presentation Mode">
         <span>▶</span>
         <span>Present</span>
-      </button>
-
-      <button type="button" onclick="openSyncModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold border border-slate-200 transition cursor-pointer flex items-center gap-1" title="Publish / Sync Course Manifest">
-        <span>⇅</span>
-        <span class="hidden sm:inline">Publish / Sync</span>
-      </button>
-
-      <button type="button" onclick="exportToPDF()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold border border-slate-200 transition cursor-pointer hidden md:inline-flex items-center gap-1" title="Export Clean Vector PDF">
-        <span>⎙</span>
-        <span>PDF</span>
       </button>
     </div>
   </header>
 
   <!-- =====================================================================
-       COURSE NOTEBOOK SIDEBAR DRAWER (LAFAYETTE MAROON & WHITE)
+       COURSE NOTEBOOK DRAWER (LEFT SIDEBAR)
        ===================================================================== -->
-  <aside id="notebook-drawer" class="drawer-closed">
-    <!-- Lafayette Maroon Header Banner -->
-    <div class="p-3.5 text-white flex flex-col gap-2 shrink-0" style="background: linear-gradient(135deg, #800000 0%, #5c0000 100%);">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="font-extrabold text-sm tracking-wide uppercase">EngNotes</span>
-          <span class="text-[10px] px-1.5 py-0.5 rounded bg-white/15 font-semibold">Course</span>
-        </div>
-        <button type="button" onclick="toggleNotebookDrawer()" class="w-7 h-7 rounded-lg bg-white/15 hover:bg-white/25 flex items-center justify-center text-white text-xs font-bold cursor-pointer">✕</button>
+  <aside id="notebook-drawer">
+    <div class="p-3 border-b border-slate-200 bg-slate-50 space-y-2">
+      <div class="flex items-center justify-between gap-2">
+        <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#800000]">Course Notebook</span>
+        <button type="button" onclick="toggleNotebookDrawer()" class="text-slate-400 hover:text-slate-700 text-xs font-bold px-1.5 py-0.5 rounded hover:bg-slate-200 cursor-pointer" title="Close Drawer">✕</button>
       </div>
-
-      <input id="course-title-input" type="text" value="ENGR 101 — Engineering Mechanics & Analysis" onchange="updateCourseTitle(this.value)" class="w-full bg-white/15 text-white placeholder-white/70 text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-white/25 focus:outline-none focus:bg-white/25" />
-
-      <div class="flex items-center gap-1.5 pt-0.5">
-        <button type="button" onclick="addNewSection()" class="flex-1 py-1 px-2 rounded-md bg-white text-[#800000] hover:bg-red-50 text-[11px] font-bold transition cursor-pointer shadow-2xs">
-          + Section / Week
-        </button>
-        <button type="button" onclick="exportFullNotebookJson()" class="py-1 px-2 rounded-md bg-white/15 hover:bg-white/25 text-white text-[11px] font-semibold transition cursor-pointer" title="Download Full Backup JSON">
-          ↓ JSON
-        </button>
-        <button type="button" onclick="document.getElementById('import-json-input').click()" class="py-1 px-2 rounded-md bg-white/15 hover:bg-white/25 text-white text-[11px] font-semibold transition cursor-pointer" title="Import Course JSON">
-          ↑ Load
-        </button>
+      <input id="course-title-input" type="text" value="ENGR 000 — Made Up Engineering Course" onchange="updateCourseTitle(this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-[#800000]" />
+      <div class="flex items-center gap-1.5">
+        <button type="button" onclick="addNewSection()" class="flex-1 py-1.5 rounded-lg text-white text-[11px] font-bold shadow-2xs cursor-pointer" style="background-color:#800000;">+ New Unit</button>
+        <button type="button" onclick="exportFullNotebookJson()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer" title="Export Full Backup JSON">↓ JSON</button>
+        <button type="button" onclick="document.getElementById('import-json-input').click()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer" title="Import Backup JSON">↑ JSON</button>
       </div>
     </div>
 
-    <!-- Notebook Hierarchy Tree -->
-    <div id="notebook-tree-container" class="flex-1 overflow-y-auto p-2.5 space-y-1.5 bg-white"></div>
+    <div id="notebook-tree-container" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
 
-    <!-- Bottom Drawer Footer -->
-    <div class="p-2.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-[11px] text-slate-500">
-      <span id="storage-status-label">Saved locally</span>
-      <button type="button" onclick="resetToDefaultSemesterTemplate()" class="text-[#800000] hover:underline font-semibold cursor-pointer">Reset Template</button>
+    <div class="p-2.5 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-[11px]">
+      <span class="text-slate-500 font-medium">15-Week Template</span>
+      <button type="button" onclick="resetToDefaultSemesterTemplate()" class="text-[#800000] font-bold hover:underline cursor-pointer">Reset Template</button>
     </div>
   </aside>
 
   <!-- =====================================================================
-       MAIN INFINITE ZOOM/PAN WORKSPACE VIEWPORT
+       INFINITE PAN / ZOOM SLIDE WORKSPACE VIEWPORT
        ===================================================================== -->
   <main id="workspace-viewport">
     <div id="workspace-stage"></div>
   </main>
 
   <!-- =====================================================================
-       FLOATING BOTTOM TOOL DOCK (EDIT MODE)
+       FLOATING BOTTOM TOOL DOCK (EDIT MODE — DRAGGABLE & COLLAPSIBLE)
        ===================================================================== -->
   <div id="bottom-tool-dock">
-    <!-- Pointer & Ink Tools -->
-    <button id="tool-select-btn" type="button" onclick="setTool('select')" class="dock-btn active-tool" title="Select, Move & Resize Cards (V)">
-      <span>↖</span>
-      <span>Select</span>
-    </button>
-    <button id="tool-pen-btn" type="button" onclick="setTool('pen')" class="dock-btn" title="Freehand Pen Ink (P)">
-      <span>✒</span>
-      <span>Pen</span>
-    </button>
-    <button id="tool-highlighter-btn" type="button" onclick="setTool('highlighter')" class="dock-btn" title="Translucent Highlighter (H)">
-      <span>🖍</span>
-      <span>Highlight</span>
-    </button>
-    <button id="tool-eraser-btn" type="button" onclick="setTool('eraser')" class="dock-btn" title="Stroke Eraser (E)">
-      <span>⌫</span>
-      <span>Eraser</span>
-    </button>
-    <button id="tool-lasso-btn" type="button" onclick="setTool('lasso')" class="dock-btn" title="Lasso Select & Move Ink Strokes (L)">
-      <span>⬡</span>
-      <span>Lasso</span>
-    </button>
+    <!-- Drag Handle & Collapse Toggle -->
+    <span id="bottom-dock-drag-handle" class="toolbar-drag-handle" title="Drag toolbar to reposition">⋮⋮</span>
+    <button id="bottom-dock-collapse-btn" type="button" onclick="toggleToolbarCollapse('bottom-tool-dock', 'bottom-dock-collapse-btn')" class="dock-btn px-2 font-bold text-[#800000]" title="Collapse / Expand Toolbar">▾</button>
 
-    <div class="h-5 w-px bg-slate-200 mx-0.5"></div>
+    <div id="bottom-dock-items" class="flex items-center gap-1.5">
+      <!-- Pointer & Ink Tools -->
+      <button id="tool-select-btn" type="button" onclick="setTool('select')" class="dock-btn active-tool" title="Select, Move & Resize Cards (V)">
+        <span>↖</span>
+        <span>Select</span>
+      </button>
+      <button id="tool-pen-btn" type="button" onclick="setTool('pen')" class="dock-btn" title="Freehand Pen Ink (P)">
+        <span>✒</span>
+        <span>Pen</span>
+      </button>
+      <button id="tool-highlighter-btn" type="button" onclick="setTool('highlighter')" class="dock-btn" title="Translucent Highlighter (H)">
+        <span>🖍</span>
+        <span>Highlight</span>
+      </button>
+      <button id="tool-eraser-btn" type="button" onclick="setTool('eraser')" class="dock-btn" title="Stroke Eraser (E)">
+        <span>⌫</span>
+        <span>Eraser</span>
+      </button>
+      <button id="tool-lasso-btn" type="button" onclick="setTool('lasso')" class="dock-btn" title="Lasso Select & Move Ink Strokes (L)">
+        <span>⬡</span>
+        <span>Lasso</span>
+      </button>
 
-    <!-- Ink Color Swatches -->
-    <div class="flex items-center gap-1 px-1">
-      <button type="button" onclick="setInkColor('#0f172a')" data-swatch="#0f172a" class="ink-swatch w-5 h-5 rounded-full border-2 border-white ring-2 ring-[#800000] cursor-pointer" style="background:#0f172a;" title="Charcoal Black"></button>
-      <button type="button" onclick="setInkColor('#800000')" data-swatch="#800000" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#800000;" title="Lafayette Maroon"></button>
-      <button type="button" onclick="setInkColor('#1d4ed8')" data-swatch="#1d4ed8" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#1d4ed8;" title="Engineering Blue"></button>
-      <button type="button" onclick="setInkColor('#047857')" data-swatch="#047857" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#047857;" title="Emerald Green"></button>
-      <button type="button" onclick="setInkColor('#d97706')" data-swatch="#d97706" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#d97706;" title="Amber Gold"></button>
+      <div class="h-5 w-px bg-slate-200 mx-0.5"></div>
+
+      <!-- Ink Color Swatches -->
+      <div class="flex items-center gap-1 px-1">
+        <button type="button" onclick="setInkColor('#0f172a')" data-swatch="#0f172a" class="ink-swatch w-5 h-5 rounded-full border-2 border-white ring-2 ring-[#800000] cursor-pointer" style="background:#0f172a;" title="Charcoal Black"></button>
+        <button type="button" onclick="setInkColor('#800000')" data-swatch="#800000" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#800000;" title="Lafayette Maroon"></button>
+        <button type="button" onclick="setInkColor('#1d4ed8')" data-swatch="#1d4ed8" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#1d4ed8;" title="Engineering Blue"></button>
+        <button type="button" onclick="setInkColor('#047857')" data-swatch="#047857" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#047857;" title="Emerald Green"></button>
+        <button type="button" onclick="setInkColor('#d97706')" data-swatch="#d97706" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#d97706;" title="Amber Gold"></button>
+      </div>
+
+      <input id="ink-width-slider" type="range" min="1.5" max="10" step="0.5" value="2.5" oninput="setInkWidth(this.value)" class="w-16 accent-[#800000] cursor-pointer hidden md:block" title="Stroke Width" />
+
+      <button type="button" onclick="undoStroke()" class="dock-btn" title="Undo Ink (Ctrl+Z)">↶</button>
+      <button type="button" onclick="redoStroke()" class="dock-btn" title="Redo Ink (Ctrl+Y)">↷</button>
+
+      <div class="h-5 w-px bg-slate-200 mx-0.5"></div>
+
+      <!-- Insert Card Buttons -->
+      <button type="button" onclick="addMarkdownCard()" class="dock-btn" title="Insert Markdown + MathJax LaTeX Card">+ Text</button>
+      <button type="button" onclick="addCodeBlockCard()" class="dock-btn" title="Insert Live Python + NumPy + Matplotlib / MATLAB / C++ Code Card">+ Code</button>
+      <button type="button" onclick="pasteImageFromClipboardButton()" class="dock-btn" title="Insert or Paste Screenshot Image">+ Image</button>
+      <button type="button" onclick="openSvgBuilderModal()" class="dock-btn" title="Insert Parametric Engineering SVG Diagram">+ Diagram</button>
+      <button type="button" onclick="openIframeModal()" class="dock-btn" title="Embed Interactive Simulator / Web App">+ Sim</button>
+      <button type="button" onclick="openYouTubeModal()" class="dock-btn" title="Embed YouTube Video by Video ID or URL">+ ▶</button>
+
+      <div class="h-5 w-px bg-slate-200 mx-0.5"></div>
+
+      <!-- Slide & Zoom Controls -->
+      <button type="button" onclick="addSlideToActivePage()" class="dock-btn font-bold text-[#800000]" title="Append New Slide to Current Document">+ Slide</button>
+      <button type="button" onclick="fitActiveSlideToViewport()" class="dock-btn" title="Fit Slide to Screen">⊡</button>
     </div>
-
-    <input id="ink-width-slider" type="range" min="1.5" max="10" step="0.5" value="2.5" oninput="setInkWidth(this.value)" class="w-16 accent-[#800000] cursor-pointer hidden md:block" title="Stroke Width" />
-
-    <button type="button" onclick="undoStroke()" class="dock-btn" title="Undo Ink (Ctrl+Z)">↶</button>
-    <button type="button" onclick="redoStroke()" class="dock-btn" title="Redo Ink (Ctrl+Y)">↷</button>
-
-    <div class="h-5 w-px bg-slate-200 mx-0.5"></div>
-
-    <!-- Insert Card Buttons -->
-    <button type="button" onclick="addMarkdownCard()" class="dock-btn" title="Insert Markdown + MathJax LaTeX Card">+ Text</button>
-    <button type="button" onclick="addCodeBlockCard()" class="dock-btn" title="Insert Live Python + NumPy + Matplotlib / MATLAB / C++ Code Card">+ Code</button>
-    <button type="button" onclick="pasteImageFromClipboardButton()" class="dock-btn" title="Insert or Paste Screenshot Image">+ Image</button>
-    <button type="button" onclick="openSvgBuilderModal()" class="dock-btn" title="Insert Parametric Engineering SVG Diagram">+ Diagram</button>
-    <button type="button" onclick="openIframeModal()" class="dock-btn" title="Embed Interactive Simulator / Web App">+ Sim</button>
-    <button type="button" onclick="openYouTubeModal()" class="dock-btn" title="Embed YouTube Video by Video ID or URL">+ ▶</button>
-
-    <div class="h-5 w-px bg-slate-200 mx-0.5"></div>
-
-    <!-- Slide & Zoom Controls -->
-    <button type="button" onclick="addSlideToActivePage()" class="dock-btn font-bold text-[#800000]" title="Append New Slide to Current Document">+ Slide</button>
-    <button type="button" onclick="fitActiveSlideToViewport()" class="dock-btn" title="Fit Slide to Screen">⊡</button>
   </div>
 
   <!-- =====================================================================
-       PRESENTATION MODE HUD & FLOATING PRESENTER INK PALETTE
+       PRESENTATION MODE HUD & FLOATING PRESENTER INK PALETTE (DRAGGABLE & COLLAPSIBLE)
        ===================================================================== -->
-  <div id="presentation-ink-palette">
-    <button id="pres-tool-pen" type="button" onclick="setPresentationInkTool('pen')" class="dock-btn active-tool">✒ Pen</button>
-    <button id="pres-tool-highlighter" type="button" onclick="setPresentationInkTool('highlighter')" class="dock-btn">🖍 Highlight</button>
-    <button id="pres-tool-eraser" type="button" onclick="setPresentationInkTool('eraser')" class="dock-btn">⌫ Eraser</button>
-
-    <div class="h-4 w-px bg-slate-200"></div>
-
-    <button type="button" onclick="setInkColor('#0f172a')" data-swatch="#0f172a" class="ink-swatch w-5 h-5 rounded-full border-2 border-white ring-2 ring-[#800000] cursor-pointer" style="background:#0f172a;"></button>
-    <button type="button" onclick="setInkColor('#800000')" data-swatch="#800000" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#800000;"></button>
-    <button type="button" onclick="setInkColor('#1d4ed8')" data-swatch="#1d4ed8" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#1d4ed8;"></button>
-    <button type="button" onclick="setInkColor('#047857')" data-swatch="#047857" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#047857;"></button>
-    <button type="button" onclick="setInkColor('#d97706')" data-swatch="#d97706" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#d97706;"></button>
-
-    <input id="pres-ink-width-slider" type="range" min="1.5" max="10" step="0.5" value="2.5" oninput="setInkWidth(this.value)" class="w-16 accent-[#800000] cursor-pointer" />
-
-    <button type="button" onclick="undoStroke()" class="dock-btn" title="Undo Ink">↶</button>
-    <button type="button" onclick="redoStroke()" class="dock-btn" title="Redo Ink">↷</button>
-  </div>
-
   <div id="presenter-hud">
-    <button type="button" onclick="stepPresentationSlide(-1)" class="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">◀ Prev</button>
-    <span id="presenter-slide-counter" class="text-xs font-bold px-2 tabular-nums">Slide 1 / 1</span>
-    <button type="button" onclick="stepPresentationSlide(1)" class="px-3 py-1 rounded-full text-xs font-bold cursor-pointer" style="background-color:#800000;">Next ▶</button>
-    <div class="h-4 w-px bg-white/20 mx-0.5"></div>
-    <button id="presenter-ink-toggle-btn" type="button" onclick="togglePresentationInk()" class="px-3 py-1 rounded-full bg-white/15 hover:bg-white/25 text-xs font-bold cursor-pointer">✒ Ink</button>
-    <button type="button" onclick="exitPresentationMode()" class="px-3 py-1 rounded-full bg-red-600/80 hover:bg-red-600 text-xs font-bold cursor-pointer">✕ Exit</button>
+    <button type="button" onclick="stepPresentationSlide(-1)" class="px-2.5 py-1 rounded-full hover:bg-white/15 text-xs font-bold cursor-pointer" title="Previous Slide (Left Arrow)">◀ Prev</button>
+    <span id="presenter-slide-counter" class="text-xs font-bold px-2 text-slate-200">Slide 1 / 1</span>
+    <button type="button" onclick="stepPresentationSlide(1)" class="px-2.5 py-1 rounded-full hover:bg-white/15 text-xs font-bold cursor-pointer" title="Next Slide (Right Arrow)">Next ▶</button>
+    <div class="h-4 w-px bg-white/20 mx-1"></div>
+    <button id="presenter-ink-toggle-btn" type="button" onclick="togglePresentationInk()" class="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">✒ Annotate</button>
+    <button type="button" onclick="exitPresentationMode()" class="px-3 py-1 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer">Exit (Esc)</button>
   </div>
 
-  <!-- =====================================================================
-       MODALS (MARKDOWN EDITOR, IFRAME SIMULATOR, SVG DIAGRAM, GITHUB SYNC)
-       ===================================================================== -->
-  <!-- Markdown + LaTeX Editor Modal -->
+  <div id="presentation-ink-palette">
+    <span id="pres-ink-drag-handle" class="toolbar-drag-handle" title="Drag ink toolbar to reposition">⋮⋮</span>
+    <button id="pres-ink-collapse-btn" type="button" onclick="toggleToolbarCollapse('presentation-ink-palette', 'pres-ink-collapse-btn')" class="dock-btn px-2 font-bold text-[#800000]" title="Collapse / Expand Ink Toolbar">▾</button>
+
+    <div id="pres-ink-items" class="flex items-center gap-2">
+      <button id="pres-tool-pen" type="button" onclick="setPresentationInkTool('pen')" class="dock-btn active-tool">✒ Pen</button>
+      <button id="pres-tool-highlighter" type="button" onclick="setPresentationInkTool('highlighter')" class="dock-btn">🖍 Highlight</button>
+      <button id="pres-tool-eraser" type="button" onclick="setPresentationInkTool('eraser')" class="dock-btn">⌫ Eraser</button>
+
+      <div class="h-4 w-px bg-slate-200"></div>
+
+      <button type="button" onclick="setInkColor('#0f172a')" data-swatch="#0f172a" class="ink-swatch w-5 h-5 rounded-full border-2 border-white ring-2 ring-[#800000] cursor-pointer" style="background:#0f172a;"></button>
+      <button type="button" onclick="setInkColor('#800000')" data-swatch="#800000" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#800000;"></button>
+      <button type="button" onclick="setInkColor('#1d4ed8')" data-swatch="#1d4ed8" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#1d4ed8;"></button>
+      <button type="button" onclick="setInkColor('#047857')" data-swatch="#047857" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#047857;"></button>
+      <button type="button" onclick="setInkColor('#d97706')" data-swatch="#d97706" class="ink-swatch w-5 h-5 rounded-full border-2 border-white cursor-pointer" style="background:#d97706;"></button>
+
+      <input id="pres-ink-width-slider" type="range" min="1.5" max="10" step="0.5" value="2.5" oninput="setInkWidth(this.value)" class="w-16 accent-[#800000] cursor-pointer" />
+
+      <button type="button" onclick="undoStroke()" class="dock-btn" title="Undo Ink">↶</button>
+      <button type="button" onclick="redoStroke()" class="dock-btn" title="Redo Ink">↷</button>
+    </div>
+  </div>
+
+  <!-- Markdown + MathJax LaTeX Editor Modal -->
   <div id="markdown-modal" class="modal-backdrop fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[100] hidden items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col">
       <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
         <div>
-          <h3 class="font-bold text-slate-900 text-sm">Edit Markdown &amp; MathJax LaTeX</h3>
-          <p class="text-[11px] text-slate-500">Supports headings, lists, tables, inline <code>$...$</code> and display <code>$$...$$</code> equations</p>
+          <h3 class="font-bold text-slate-900 text-sm">Edit Markdown &amp; MathJax LaTeX Card</h3>
+          <p class="text-[11px] text-slate-500">Supports GitHub-Flavored Markdown, tables, inline <code>$...$</code> and display <code>$$...$$</code> equations</p>
         </div>
         <button type="button" onclick="closeModal('markdown-modal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer">✕</button>
       </div>
       <div class="p-4">
-        <textarea id="markdown-modal-textarea" rows="12" class="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs text-slate-800 focus:outline-none focus:border-[#800000]"></textarea>
+        <textarea id="markdown-modal-textarea" rows="12" class="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs text-slate-900 focus:outline-none focus:border-[#800000]" placeholder="# Heading&#10;&#10;Write Markdown or LaTeX equations such as $F = ma$..."></textarea>
       </div>
       <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
         <button type="button" onclick="closeModal('markdown-modal')" class="px-4 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">Cancel</button>
@@ -1217,7 +1243,7 @@
     };
 
     function buildDefault15WeekNotebook() {
-      const now = Date.now();
+      const now = 1796091990725;
       const sections = [
         {
           id: 'sec-course-info',
@@ -1245,12 +1271,12 @@
                         {
                           id: 'card-syllabus-intro',
                           type: 'markdown',
-                          title: 'Course Syllabus',
+                          title: 'Course Overview',
                           x: 56,
-                          y: 56,
+                          y: 52,
                           w: 682,
                           h: 260,
-                          content: `# ENGR 101 — Engineering Mechanics & Analysis\n\nWelcome to **EngNotes**! Use the **Notebook** drawer on the left to navigate between weekly lectures and assignments, or import your migrated \`course-manifest.json\` via **Publish / Sync**.`
+                          content: `# ENGR 101 — Engineering Mechanics & Analysis\n\nWelcome to **EngNotes**. Use the **Notebook** drawer on the left to navigate weekly lectures and assignments, annotate live with your **Surface Pen / S Pen**, or run **Python + NumPy + Matplotlib** code blocks directly in the browser.\n\n- **Governing Equation:** $m\\ddot{x} + c\\dot{x} + kx = F_0\\cos(\\omega t)$\n- **Press \`▶ Present\`** for clean fullscreen lecture delivery.`
                         }
                       ],
                       strokes: []
@@ -1286,24 +1312,24 @@
                 grid: 'dots',
                 cards: isFirst ? [
                   {
-                    id: 'card-w1-mon-welcome',
+                    id: 'card-w1-welcome',
                     type: 'markdown',
-                    title: 'Week 1 / Monday',
-                    x: 64,
-                    y: 56,
-                    w: 560,
-                    h: 270,
-                    content: `# Week 1 — Monday Lecture\n\n- **Rich Markdown + MathJax:** $$\\sum \\mathbf{F} = m\\mathbf{a}, \\qquad \\sum \\mathbf{M}_O = I_O \\boldsymbol{\\alpha}$$\n- **Live Python + NumPy + Matplotlib** execution in browser\n- **Interactive Vector SVG Studio** & active stylus ink`
+                    title: 'Lecture 1',
+                    x: 34,
+                    y: 52,
+                    w: 534,
+                    h: 211,
+                    content: `# Week 1 — Monday Lecture\n\n### Learning Objectives\n- Formulate equations of motion for 1-DOF mechanical systems\n- Evaluate natural frequency $\\omega_n = \\sqrt{k/m}$ and damping ratio $\\zeta = \\frac{c}{2\\sqrt{km}}$\n- Simulate step and harmonic responses interactively`
                   },
                   {
-                    id: 'card-w1-mon-code',
+                    id: 'card-1796092022956',
                     type: 'code',
-                    title: 'Harmonic Response Demo',
+                    title: 'Code Block',
                     language: 'Python',
-                    x: 656,
-                    y: 56,
-                    w: 560,
-                    h: 360,
+                    x: 653,
+                    y: 62,
+                    w: 551,
+                    h: 528,
                     code: getDefaultCodeTemplateForLanguage('Python'),
                     dataFiles: [],
                     outputImage: null,
@@ -1357,7 +1383,7 @@
 
       return {
         courseId: 'ENGR101-15week-semester-template',
-        courseTitle: 'ENGR 101 — Engineering Mechanics & Analysis',
+        courseTitle: 'ENGR 000 — Made Up Engineering Course',
         exportedAt: new Date(now).toISOString(),
         iframePresets: DEFAULT_IFRAME_PRESETS,
         sections
@@ -1545,6 +1571,7 @@
         renderNotebookTree();
         renderActivePageSlides();
         setupViewportListeners();
+        setupFloatingToolbarControls();
         setupGlobalPasteAndKeyboardShortcuts();
         fitActiveSlideToViewport();
 
@@ -1631,7 +1658,7 @@
         secWrap.className = 'rounded-xl border border-slate-200/80 overflow-hidden bg-white';
 
         const secHeader = document.createElement('div');
-        secHeader.className = 'px-2.5 py-2 flex items-center justify-between bg-slate-50/90 hover:bg-slate-100 cursor-pointer';
+        secHeader.className = 'group px-2.5 py-2 flex items-center justify-between bg-slate-50/90 hover:bg-slate-100 cursor-pointer';
         secHeader.onclick = () => {
           section.expanded = !section.expanded;
           saveNotebookToLocalStorage();
@@ -1650,20 +1677,30 @@
         left.appendChild(titleSpan);
 
         const right = document.createElement('div');
-        right.className = 'flex items-center gap-1';
+        right.className = 'flex items-center gap-0.5 shrink-0';
         const addPgBtn = document.createElement('button');
         addPgBtn.type = 'button';
-        addPgBtn.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold text-[#800000] hover:bg-red-100';
+        addPgBtn.className = 'px-1.5 py-0.5 rounded text-[10px] font-bold text-[#800000] hover:bg-red-100 cursor-pointer';
         addPgBtn.textContent = '+ Page';
         addPgBtn.title = 'Add Page to Section';
         addPgBtn.onclick = (e) => {
           e.stopPropagation();
           addPageToSection(section.id);
         };
+        const delSecBtn = document.createElement('button');
+        delSecBtn.type = 'button';
+        delSecBtn.className = 'px-1 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer';
+        delSecBtn.textContent = '🗑';
+        delSecBtn.title = 'Delete Section';
+        delSecBtn.onclick = (e) => {
+          e.stopPropagation();
+          deleteSectionFromNotebook(section.id);
+        };
         const chev = document.createElement('span');
         chev.className = 'text-[10px] text-slate-400 font-bold px-1';
         chev.textContent = section.expanded ? '▾' : '▸';
         right.appendChild(addPgBtn);
+        right.appendChild(delSecBtn);
         right.appendChild(chev);
 
         secHeader.appendChild(left);
@@ -1675,10 +1712,26 @@
           body.className = 'p-1.5 space-y-1.5 bg-white';
 
           (section.subsections || []).forEach(sub => {
-            const subLabel = document.createElement('div');
-            subLabel.className = 'px-2 pt-1 text-[10px] font-bold uppercase tracking-wider text-slate-400';
+            const subHeader = document.createElement('div');
+            subHeader.className = 'group flex items-center justify-between px-2 pt-1';
+
+            const subLabel = document.createElement('span');
+            subLabel.className = 'text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate';
             subLabel.textContent = sub.title;
-            body.appendChild(subLabel);
+
+            const delSubBtn = document.createElement('button');
+            delSubBtn.type = 'button';
+            delSubBtn.className = 'px-1 py-0.2 rounded text-[10px] font-bold text-slate-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer';
+            delSubBtn.textContent = '✕';
+            delSubBtn.title = 'Delete Subsection';
+            delSubBtn.onclick = (e) => {
+              e.stopPropagation();
+              deleteSubsectionFromSection(section.id, sub.id);
+            };
+
+            subHeader.appendChild(subLabel);
+            subHeader.appendChild(delSubBtn);
+            body.appendChild(subHeader);
 
             (sub.pages || []).forEach(page => {
               const isSelected = page.id === appState.activePageId;
@@ -1695,11 +1748,22 @@
               pTitle.textContent = page.title;
 
               const pControls = document.createElement('div');
-              pControls.className = 'flex items-center gap-1 opacity-0 group-hover:opacity-100 transition';
+              pControls.className = 'flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition shrink-0';
+
+              const dupBtn = document.createElement('button');
+              dupBtn.type = 'button';
+              dupBtn.className = 'text-[11px] text-slate-400 hover:text-[#800000] px-1 rounded hover:bg-red-50 cursor-pointer';
+              dupBtn.textContent = '⧉';
+              dupBtn.title = 'Duplicate Page';
+              dupBtn.onclick = (e) => {
+                e.stopPropagation();
+                duplicatePageInSubsection(section.id, sub.id, page.id);
+              };
+              pControls.appendChild(dupBtn);
 
               const renBtn = document.createElement('button');
               renBtn.type = 'button';
-              renBtn.className = 'text-[10px] text-slate-400 hover:text-slate-700 px-1';
+              renBtn.className = 'text-[10px] text-slate-400 hover:text-slate-700 px-1 rounded hover:bg-slate-200 cursor-pointer';
               renBtn.textContent = '✎';
               renBtn.title = 'Rename Page';
               renBtn.onclick = (e) => {
@@ -1707,6 +1771,17 @@
                 renamePageInline(page);
               };
               pControls.appendChild(renBtn);
+
+              const delPgBtn = document.createElement('button');
+              delPgBtn.type = 'button';
+              delPgBtn.className = 'text-[10px] text-slate-400 hover:text-red-600 px-1 rounded hover:bg-red-50 cursor-pointer';
+              delPgBtn.textContent = '✕';
+              delPgBtn.title = 'Delete Page';
+              delPgBtn.onclick = (e) => {
+                e.stopPropagation();
+                deletePageFromSubsection(section.id, sub.id, page.id);
+              };
+              pControls.appendChild(delPgBtn);
 
               row.appendChild(pTitle);
               row.appendChild(pControls);
@@ -1719,6 +1794,104 @@
 
         container.appendChild(secWrap);
       });
+    }
+
+    function duplicatePageInSubsection(sectionId, subsectionId, pageId) {
+      const sec = appState.notebook.sections.find(s => s.id === sectionId);
+      if (!sec) return;
+      const sub = (sec.subsections || []).find(sb => sb.id === subsectionId);
+      if (!sub || !Array.isArray(sub.pages)) return;
+      const idx = sub.pages.findIndex(p => p.id === pageId);
+      if (idx === -1) return;
+
+      const original = sub.pages[idx];
+      const clone = JSON.parse(JSON.stringify(original));
+      const stamp = Date.now();
+      clone.id = `page-copy-${stamp}`;
+      clone.title = `${original.title} (Copy)`;
+      clone.updatedAt = stamp;
+      (clone.slides || []).forEach((sl, sIdx) => {
+        sl.id = `${clone.id}-s${sIdx + 1}`;
+        (sl.cards || []).forEach((c, cIdx) => {
+          c.id = `card-${stamp}-${sIdx}-${cIdx}`;
+        });
+        (sl.strokes || []).forEach((st, stIdx) => {
+          st.id = `st-${stamp}-${sIdx}-${stIdx}`;
+        });
+      });
+
+      sub.pages.splice(idx + 1, 0, clone);
+      selectNotebookPage(sectionId, subsectionId, clone.id);
+      saveNotebookToLocalStorage();
+      showToast(`Duplicated "${original.title}"`);
+    }
+
+    function deletePageFromSubsection(sectionId, subsectionId, pageId) {
+      const sec = appState.notebook.sections.find(s => s.id === sectionId);
+      if (!sec) return;
+      const sub = (sec.subsections || []).find(sb => sb.id === subsectionId);
+      if (!sub || !Array.isArray(sub.pages)) return;
+
+      const totalPages = appState.notebook.sections.reduce(
+        (acc, s) => acc + (s.subsections || []).reduce((a2, sb) => a2 + (sb.pages || []).length, 0),
+        0
+      );
+      if (totalPages <= 1) {
+        showToast('Cannot delete the only page in the notebook');
+        return;
+      }
+
+      const idx = sub.pages.findIndex(p => p.id === pageId);
+      if (idx === -1) return;
+      const removedTitle = sub.pages[idx].title;
+      sub.pages.splice(idx, 1);
+
+      ensureValidSelectionPointers();
+      saveNotebookToLocalStorage();
+      renderNotebookTree();
+      renderActivePageSlides();
+      fitActiveSlideToViewport();
+      showToast(`Deleted page "${removedTitle}"`);
+    }
+
+    function deleteSubsectionFromSection(sectionId, subsectionId) {
+      const sec = appState.notebook.sections.find(s => s.id === sectionId);
+      if (!sec || !Array.isArray(sec.subsections)) return;
+      if (sec.subsections.length <= 1) {
+        showToast('Cannot delete the only subsection in a section');
+        return;
+      }
+
+      const idx = sec.subsections.findIndex(sb => sb.id === subsectionId);
+      if (idx === -1) return;
+      const removedTitle = sec.subsections[idx].title;
+      sec.subsections.splice(idx, 1);
+
+      ensureValidSelectionPointers();
+      saveNotebookToLocalStorage();
+      renderNotebookTree();
+      renderActivePageSlides();
+      fitActiveSlideToViewport();
+      showToast(`Deleted subsection "${removedTitle}"`);
+    }
+
+    function deleteSectionFromNotebook(sectionId) {
+      if (!Array.isArray(appState.notebook.sections) || appState.notebook.sections.length <= 1) {
+        showToast('Cannot delete the only section in the notebook');
+        return;
+      }
+
+      const idx = appState.notebook.sections.findIndex(s => s.id === sectionId);
+      if (idx === -1) return;
+      const removedTitle = appState.notebook.sections[idx].title;
+      appState.notebook.sections.splice(idx, 1);
+
+      ensureValidSelectionPointers();
+      saveNotebookToLocalStorage();
+      renderNotebookTree();
+      renderActivePageSlides();
+      fitActiveSlideToViewport();
+      showToast(`Deleted section "${removedTitle}"`);
     }
 
     function addNewSection() {
@@ -3084,9 +3257,61 @@
       document.querySelectorAll('.ink-svg-layer').forEach(svg => svg.classList.add('ink-active'));
     }
 
-    /* -----------------------------------------------------------------------
-       10. CARD INSERTION HELPERS (MARKDOWN, LIVE PYTHON CODE, IMAGES, SVG, SIM)
-       ----------------------------------------------------------------------- */
+    function toggleToolbarCollapse(toolbarId, toggleBtnId) {
+      const bar = document.getElementById(toolbarId);
+      const btn = document.getElementById(toggleBtnId);
+      if (!bar) return;
+      const collapsed = bar.classList.toggle('dock-collapsed');
+      if (btn) {
+        btn.textContent = collapsed ? '▸ Tools' : '▾';
+      }
+    }
+
+    function makeFloatingToolbarDraggable(toolbarId, handleId) {
+      const bar = document.getElementById(toolbarId);
+      const handle = document.getElementById(handleId);
+      if (!bar || !handle) return;
+
+      handle.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const rect = bar.getBoundingClientRect();
+        // Switch from centered translateX(-50%) to explicit viewport coordinates
+        bar.style.left = `${rect.left}px`;
+        bar.style.top = `${rect.top}px`;
+        bar.style.bottom = 'auto';
+        bar.style.transform = 'none';
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const origLeft = rect.left;
+        const origTop = rect.top;
+
+        const onMove = (ev) => {
+          const curRect = bar.getBoundingClientRect();
+          const maxLeft = Math.max(8, window.innerWidth - curRect.width - 8);
+          const maxTop = Math.max(8, window.innerHeight - curRect.height - 8);
+          const nextLeft = Math.min(maxLeft, Math.max(8, origLeft + (ev.clientX - startX)));
+          const nextTop = Math.min(maxTop, Math.max(8, origTop + (ev.clientY - startY)));
+          bar.style.left = `${nextLeft}px`;
+          bar.style.top = `${nextTop}px`;
+        };
+
+        const onUp = () => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+        };
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      });
+    }
+
+    function setupFloatingToolbarControls() {
+      makeFloatingToolbarDraggable('bottom-tool-dock', 'bottom-dock-drag-handle');
+      makeFloatingToolbarDraggable('presentation-ink-palette', 'pres-ink-drag-handle');
+    }
+
     function addMarkdownCard() {
       const sl = getTargetSlideForInsertion();
       if (!sl) return;
@@ -3097,8 +3322,8 @@
         x: 64 + (sl.cards.length % 4) * 24,
         y: 64 + (sl.cards.length % 4) * 24,
         w: 480,
-        h: 230,
-        content: `### Key Concept\nWrite Markdown notes and LaTeX equations such as:\n$$\\mathbf{F} = m\\mathbf{a}, \\qquad \\omega_n = \\sqrt{\\frac{k}{m}}$$`
+        h: 220,
+        content: `### Engineering Notes\n\nEnter Markdown text or LaTeX equations:\n\n$$\\sum \\mathbf{F} = m\\mathbf{a}$$`
       };
       sl.cards.push(newCard);
       saveNotebookToLocalStorage();
