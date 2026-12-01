@@ -1,0 +1,4609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>EngNotes V4.4 — Engineering Lecture & Assignment Studio</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Marked.js for Markdown -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+  <!-- Prism.js for Live MATLAB, Python & C++ Syntax Highlighting -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-c.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-cpp.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-python.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-matlab.min.js"></script>
+
+  <!-- MathJax 3 (SVG Output for crisp vector PDF & zoom) -->
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']],
+        processEscapes: true
+      },
+      svg: { fontCache: 'global' },
+      options: { skipHtmlTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code'] }
+    };
+  </script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+
+  <style id="dynamic-print-page-style">
+    @media print {
+      @page {
+        size: 1280px 720px;
+        margin: 0;
+      }
+    }
+  </style>
+
+  <style>
+    :root {
+      --bg-canvas: #f3f1f1;
+      --page-bg: #ffffff;
+      --sidebar-w: 296px;
+      --vvp-bottom-inset: 0px;
+      --safe-bottom: max(env(safe-area-inset-bottom, 0px), 14px);
+      --accent: #800000;
+      --accent-hover: #660000;
+      --accent-soft: #fdf2f2;
+      --accent-border: #e5b8b8;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-canvas);
+      color: #0f172a;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    #app-shell {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      display: flex;
+      overflow: hidden;
+    }
+
+    /* Glass Floating Toolbars */
+    .glass-bar {
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(203, 213, 225, 0.9);
+      box-shadow: 0 10px 26px -6px rgba(15, 23, 42, 0.14);
+    }
+
+    /* Sidebar Drawer (Desktop & Mobile Slide-Over) */
+    #notebook-sidebar {
+      width: var(--sidebar-w);
+      max-width: 86vw;
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), margin-left 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform, margin-left;
+    }
+
+    @media (min-width: 961px) {
+      #notebook-sidebar.collapsed {
+        margin-left: calc(-1 * var(--sidebar-w));
+        transform: translateX(-100%);
+        pointer-events: none;
+      }
+    }
+
+    @media (max-width: 960px) {
+      #notebook-sidebar {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        height: 100dvh;
+        z-index: 60;
+        transform: translateX(0);
+        pointer-events: auto;
+      }
+      #notebook-sidebar.collapsed {
+        transform: translateX(-105%);
+        pointer-events: none;
+      }
+    }
+
+    /* Infinite Viewport & World */
+    #viewport {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-canvas);
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 24px 24px;
+      touch-action: none;
+    }
+
+    #viewport.tool-pen,
+    #viewport.tool-highlighter {
+      cursor: crosshair;
+    }
+
+    #viewport.tool-eraser,
+    #viewport.tool-lasso {
+      cursor: cell;
+    }
+
+    #viewport.tool-select {
+      cursor: default;
+    }
+
+    #world {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    /* Slide / Assignment Sheet Surface */
+    .slide-page {
+      position: absolute;
+      left: 0;
+      background: var(--page-bg);
+      border-radius: 12px;
+      box-shadow: 0 18px 42px -12px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.08);
+      overflow: hidden;
+      transition: box-shadow 0.2s ease;
+    }
+
+    .slide-page.grid-dots {
+      background-image: radial-gradient(#cbd5e1 1.15px, transparent 1.15px);
+      background-size: 24px 24px;
+    }
+
+    .slide-page.grid-lines {
+      background-image:
+        linear-gradient(to right, rgba(203, 213, 225, 0.45) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(203, 213, 225, 0.45) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+
+    .slide-page.grid-ruled {
+      background-image: linear-gradient(to bottom, rgba(128, 0, 0, 0.14) 1px, transparent 1px);
+      background-size: 100% 32px;
+    }
+
+    /* Slide Header Strip */
+    .slide-header-strip {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 36px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid #f1f5f9;
+      background: rgba(255, 255, 255, 0.88);
+      z-index: 5;
+      font-size: 11px;
+      color: #64748b;
+    }
+
+    /* Canvas Cards */
+    .canvas-card {
+      position: absolute;
+      border-radius: 10px;
+      background: #ffffff;
+      box-shadow: 0 6px 20px -4px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.1);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transition: box-shadow 0.15s ease;
+    }
+
+    .canvas-card.selected {
+      outline: 2.5px solid var(--accent);
+      box-shadow: 0 14px 30px -6px rgba(128, 0, 0, 0.25);
+    }
+
+    .canvas-card.lasso-selected {
+      outline: 2.5px dashed var(--accent);
+      box-shadow: 0 14px 30px -6px rgba(128, 0, 0, 0.25);
+    }
+
+    /* Seamless Image Cards: zero border, zero background box, zero shadow until hovered/selected */
+    .canvas-card[data-card-type="image"] {
+      border: none !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      border-radius: 4px;
+    }
+
+    .canvas-card[data-card-type="image"].selected,
+    .canvas-card[data-card-type="image"]:hover {
+      outline: 2px dashed rgba(128, 0, 0, 0.55);
+      outline-offset: 2px;
+      box-shadow: none !important;
+    }
+
+    .canvas-card[data-card-type="image"].lasso-selected {
+      outline: 2.5px dashed var(--accent);
+      outline-offset: 2px;
+    }
+
+    .image-delete-fab {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 26px;
+      height: 26px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.82);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 39;
+      opacity: 0;
+      pointer-events: auto;
+      transition: opacity 0.15s ease, background-color 0.15s ease, transform 0.1s ease;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+    }
+
+    .image-delete-fab:hover {
+      background: #dc2626;
+      transform: scale(1.08);
+    }
+
+    .canvas-card[data-card-type="image"]:hover .image-delete-fab,
+    .canvas-card[data-card-type="image"].selected .image-delete-fab,
+    body.mode-select .canvas-card[data-card-type="image"] .image-delete-fab {
+      opacity: 1;
+    }
+
+    .card-controls {
+      opacity: 0.96;
+      pointer-events: auto;
+      transition: opacity 0.15s ease;
+    }
+
+    /* 4-Corner Touch & Stylus Friendly Resize Handles */
+    .resize-handle {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      background: #ffffff;
+      border: 3px solid var(--accent);
+      border-radius: 50%;
+      z-index: 38;
+      opacity: 0.95;
+      transition: transform 0.1s ease, background-color 0.1s ease;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.26);
+      touch-action: none;
+    }
+
+    @media (hover: hover) {
+      .resize-handle { opacity: 0; }
+      .canvas-card:hover .resize-handle,
+      .canvas-card.selected .resize-handle,
+      body.mode-select .canvas-card .resize-handle,
+      .canvas-card[data-card-type="iframe"] .resize-handle { opacity: 1; }
+    }
+
+    .resize-handle:hover, .resize-handle:active {
+      transform: scale(1.22);
+      background: var(--accent);
+    }
+
+    .resize-nw { top: -10px; left: -10px; cursor: nwse-resize; }
+    .resize-ne { top: -10px; right: -10px; cursor: nesw-resize; }
+    .resize-sw { bottom: -10px; left: -10px; cursor: nesw-resize; }
+    .resize-se { bottom: -10px; right: -10px; cursor: nwse-resize; }
+
+    /* SVG Ink Layer */
+    .ink-svg-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 25;
+      overflow: visible;
+    }
+
+    /* Lasso Overlay & 4-Corner Group Scale Box */
+    .lasso-overlay-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 42;
+    }
+
+    .lasso-selection-box {
+      position: absolute;
+      border: 2.5px dashed var(--accent);
+      background: rgba(128, 0, 0, 0.08);
+      border-radius: 8px;
+      cursor: move;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    .lasso-resize-handle {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      background: #ffffff;
+      border: 3px solid var(--accent);
+      border-radius: 50%;
+      box-shadow: 0 2px 8px rgba(128, 0, 0, 0.35);
+      pointer-events: auto;
+      touch-action: none;
+      z-index: 48;
+      transition: transform 0.1s ease, background-color 0.1s ease;
+    }
+
+    .lasso-resize-handle:hover, .lasso-resize-handle:active {
+      transform: scale(1.22);
+      background: var(--accent);
+    }
+
+    .lasso-handle-nw { top: -12px; left: -12px; cursor: nwse-resize; }
+    .lasso-handle-ne { top: -12px; right: -12px; cursor: nesw-resize; }
+    .lasso-handle-sw { bottom: -12px; left: -12px; cursor: nesw-resize; }
+    .lasso-handle-se { bottom: -12px; right: -12px; cursor: nwse-resize; }
+
+    /* Bottom Dock & Android Chrome VisualViewport Anchoring */
+    #bottom-dock {
+      position: fixed;
+      left: 10px;
+      right: 96px;
+      bottom: calc(10px + var(--vvp-bottom-inset, 0px) + env(safe-area-inset-bottom, 0px));
+      z-index: 35;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 8px;
+      border-radius: 18px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      transition: transform 0.22s ease, opacity 0.2s ease, bottom 0.12s ease;
+    }
+
+    #bottom-dock::-webkit-scrollbar {
+      display: none;
+    }
+
+    #bottom-dock.dock-hidden {
+      transform: translateY(150%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #focus-toggle-btn {
+      position: fixed;
+      right: 10px;
+      bottom: calc(10px + var(--vvp-bottom-inset, 0px) + env(safe-area-inset-bottom, 0px));
+      z-index: 36;
+      transition: bottom 0.12s ease, transform 0.15s ease;
+    }
+
+    /* Focus Mode */
+    body.focus-mode #top-header-bar {
+      display: none !important;
+    }
+
+    body.focus-mode #bottom-dock {
+      transform: translateY(150%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Full-Screen Lecture Presentation Mode */
+    body.presentation-mode #top-header-bar,
+    body.presentation-mode #notebook-sidebar,
+    body.presentation-mode #bottom-dock,
+    body.presentation-mode #focus-toggle-btn,
+    body.presentation-mode #focus-restore-pill,
+    body.presentation-mode #lasso-floating-bar {
+      display: none !important;
+    }
+
+    body.presentation-mode #viewport {
+      background-color: #090d16 !important;
+      background-image: none !important;
+    }
+
+    body.presentation-mode .slide-page {
+      box-shadow: 0 28px 80px rgba(0, 0, 0, 0.75);
+      border-radius: 8px;
+    }
+
+    #presentation-hud {
+      position: fixed;
+      left: 50%;
+      transform: translateX(-50%);
+      bottom: calc(14px + var(--vvp-bottom-inset, 0px) + env(safe-area-inset-bottom, 0px));
+      z-index: 60;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    #presentation-hud.hud-dimmed {
+      opacity: 0.28;
+    }
+
+    #presentation-hud:hover,
+    #presentation-hud:focus-within {
+      opacity: 1 !important;
+    }
+
+    /* Glowing Laser Pointer Dot */
+    #laser-pointer-dot {
+      position: fixed;
+      width: 18px;
+      height: 18px;
+      margin-left: -9px;
+      margin-top: -9px;
+      border-radius: 50%;
+      background: radial-gradient(circle, #ffffff 0%, #ff2a2a 42%, rgba(239, 68, 68, 0.15) 100%);
+      box-shadow: 0 0 14px 5px rgba(239, 68, 68, 0.85), 0 0 28px 10px rgba(220, 38, 38, 0.45);
+      pointer-events: none;
+      z-index: 75;
+      display: none;
+    }
+
+    /* Eraser Cursor Ring */
+    #eraser-cursor-ring {
+      position: fixed;
+      width: 28px;
+      height: 28px;
+      margin-left: -14px;
+      margin-top: -14px;
+      border-radius: 50%;
+      border: 2px solid #dc2626;
+      background: rgba(220, 38, 38, 0.12);
+      pointer-events: none;
+      z-index: 74;
+      display: none;
+    }
+
+    /* Markdown Typography inside Cards */
+    .md-rendered h1 { font-size: 1.45rem; font-weight: 800; color: #0f172a; margin-bottom: 0.45rem; }
+    .md-rendered h2 { font-size: 1.2rem; font-weight: 700; color: #800000; margin-bottom: 0.35rem; }
+    .md-rendered h3 { font-size: 1.02rem; font-weight: 700; color: #1e293b; margin-bottom: 0.25rem; }
+    .md-rendered p { margin-bottom: 0.45rem; line-height: 1.5; }
+    .md-rendered ul { list-style: disc; padding-left: 1.35rem; margin-bottom: 0.45rem; }
+    .md-rendered ol { list-style: decimal; padding-left: 1.35rem; margin-bottom: 0.45rem; }
+    .md-rendered code { background: #f1f5f9; padding: 0.1rem 0.35rem; border-radius: 4px; font-family: 'JetBrains Mono', monospace; font-size: 0.85em; }
+    .md-rendered blockquote { border-left: 3px solid #800000; padding-left: 0.75rem; color: #475569; font-style: italic; }
+
+    /* Student View UI Disabled Flag (Backend remains intact for future re-enabling) */
+    body.student-ui-disabled #mode-toggle-btn,
+    body.student-ui-disabled .student-only-ui {
+      display: none !important;
+    }
+
+    /* Live Syntax-Highlighted Code Block Overlay */
+    .code-editor-stack {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 0;
+      background: #0b1120;
+      overflow: hidden;
+    }
+
+    .code-highlight-pre,
+    .code-highlight-textarea {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0 !important;
+      padding: 12px 14px !important;
+      font-family: 'JetBrains Mono', monospace !important;
+      font-size: 12px !important;
+      line-height: 1.55 !important;
+      letter-spacing: 0 !important;
+      tab-size: 4;
+      -moz-tab-size: 4;
+      white-space: pre-wrap;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+      border: none !important;
+      box-sizing: border-box;
+    }
+
+    .code-highlight-pre {
+      z-index: 1;
+      pointer-events: none;
+      overflow: hidden;
+      background: transparent !important;
+      color: #e2e8f0;
+    }
+
+    .code-highlight-pre code {
+      font-family: inherit !important;
+      font-size: inherit !important;
+      line-height: inherit !important;
+      background: transparent !important;
+      padding: 0 !important;
+      text-shadow: none !important;
+    }
+
+    .code-highlight-textarea {
+      z-index: 2;
+      resize: none;
+      overflow: auto;
+      background: transparent !important;
+      color: transparent !important;
+      caret-color: #38bdf8;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .code-highlight-textarea:focus {
+      outline: none;
+    }
+
+    .code-highlight-textarea::selection {
+      background: rgba(56, 189, 248, 0.28);
+      color: transparent;
+      -webkit-text-fill-color: transparent;
+    }
+
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+    /* Vector PDF Export Styles */
+    @media print {
+      body, html {
+        background: #ffffff !important;
+        overflow: visible !important;
+        height: auto !important;
+      }
+      .no-print, #app-shell {
+        display: none !important;
+      }
+      #print-pages-container {
+        display: block !important;
+      }
+      .print-slide-sheet {
+        page-break-after: always;
+        break-after: page;
+        position: relative;
+        overflow: hidden;
+        background: #ffffff !important;
+        box-shadow: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="student-ui-disabled">
+
+  <!-- Startup Recovery Banner (Shown only if an unexpected runtime error occurs) -->
+  <div id="startup-error-banner" class="hidden fixed top-2 left-2 right-2 z-[100] bg-red-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center justify-between gap-3 text-xs">
+    <span id="startup-error-text" class="font-semibold">EngNotes Recovery Notice</span>
+    <button type="button" onclick="resetToDefault15WeekTemplate()" class="px-3 py-1.5 rounded-lg bg-white text-red-900 font-bold shrink-0">
+      Reset Notebook
+    </button>
+  </div>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="no-print hidden fixed inset-0 bg-slate-900/45 backdrop-blur-[1px] z-50 lg:hidden"></div>
+
+  <!-- Visual Feedback Cursors -->
+  <div id="laser-pointer-dot"></div>
+  <div id="eraser-cursor-ring"></div>
+
+  <!-- Toast Notification Pill -->
+  <div id="toast-pill" class="no-print fixed top-14 left-1/2 -translate-x-1/2 z-[90] pointer-events-none opacity-0 transition-opacity duration-200 bg-slate-900/92 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-xl">
+    Saved
+  </div>
+
+  <!-- Main Workspace Shell -->
+  <div id="app-shell">
+
+    <!-- =======================================================================
+         LEFT SIDEBAR: LAFAYETTE MAROON & WHITE 15-WEEK COURSE NOTEBOOK
+         ======================================================================= -->
+    <aside id="notebook-sidebar" class="no-print collapsed h-full bg-white border-r border-stone-200 flex flex-col z-60 shrink-0 shadow-2xl lg:shadow-sm">
+      <!-- Lafayette Maroon Sidebar Header Banner -->
+      <div class="bg-[#800000] text-white p-3.5 border-b border-[#660000]">
+        <div class="flex items-center justify-between gap-2 mb-2.5">
+          <div class="flex items-center gap-2.5 min-w-0 flex-1">
+            <div class="w-8 h-8 rounded-lg bg-white text-[#800000] flex items-center justify-center font-extrabold text-xs tracking-tight shrink-0 shadow-xs">
+              EN
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="text-[11px] font-extrabold tracking-wide text-white flex items-center gap-1.5">
+                <span>EngNotes</span>
+                <span class="px-1.5 py-0.2 rounded bg-white/15 text-[9px] font-semibold uppercase tracking-wider text-rose-100">V4.4</span>
+              </div>
+              <div class="text-[10px] text-rose-100/90 truncate">Engineering Course Notebook</div>
+            </div>
+          </div>
+
+          <button type="button" onclick="openForkCourseModal()"
+            class="shrink-0 min-h-[28px] px-2.5 py-1 rounded-lg bg-white/15 hover:bg-white/25 text-white border border-white/25 text-[11px] font-semibold transition"
+            title="Fork / Clone this course into a new semester">
+            Fork
+          </button>
+
+          <button type="button" onclick="toggleSidebar(false)"
+            class="shrink-0 min-h-[28px] min-w-[28px] rounded-lg bg-white/15 hover:bg-white/25 text-white font-bold text-xs flex items-center justify-center transition"
+            title="Close Sidebar">
+            ✕
+          </button>
+        </div>
+
+        <!-- Editable Course Code & Title Input -->
+        <input id="course-title-input" type="text"
+          onchange="updateCourseTitle(this.value)"
+          class="w-full bg-white/15 hover:bg-white/25 focus:bg-white focus:text-slate-900 text-white placeholder-rose-200 font-bold text-xs px-2.5 py-1.5 rounded-lg border border-white/25 focus:border-white focus:outline-none truncate transition"
+          title="Rename course code & title" />
+      </div>
+
+      <!-- Sidebar Action Toolbar -->
+      <div class="p-2.5 border-b border-stone-200 bg-stone-50 space-y-2">
+        <div class="flex items-center gap-1.5">
+          <button type="button" onclick="addSection()"
+            class="flex-1 min-h-[32px] py-1 px-2 rounded-lg bg-[#800000] hover:bg-[#660000] text-white text-[11px] font-semibold flex items-center justify-center gap-1 shadow-2xs transition">
+            <span>+ Week</span>
+          </button>
+          <button type="button" onclick="addNewPageInCurrentSubsection()"
+            class="flex-1 min-h-[32px] py-1 px-2 rounded-lg bg-white hover:bg-[#fdf2f2] text-[#800000] border border-[#e5b8b8] text-[11px] font-semibold flex items-center justify-center gap-1 transition">
+            <span class="font-bold">+</span>
+            <span>Doc</span>
+          </button>
+          <button type="button" onclick="toggleAllSectionsExpanded()"
+            class="min-h-[32px] py-1 px-2.5 rounded-lg bg-white hover:bg-stone-100 text-stone-600 border border-stone-200 text-[11px] font-bold transition"
+            title="Expand or Collapse All Weeks">
+            ⇅
+          </button>
+        </div>
+
+        <!-- Course Sync / Backup Status Bar -->
+        <div class="flex items-center justify-between text-[11px] bg-white border border-stone-200 rounded-lg px-2.5 py-1.5">
+          <span id="sidebar-role-indicator" class="font-semibold text-[#800000] flex items-center gap-1.5">
+            <span class="w-2 h-2 rounded-full bg-[#800000]"></span> Instructor Workspace
+          </span>
+          <button type="button" onclick="openSyncModal()" class="text-[#800000] hover:text-[#660000] font-semibold underline">
+            Publish / Sync
+          </button>
+        </div>
+      </div>
+
+      <!-- Hierarchical Tree -->
+      <div id="notebook-tree" class="flex-1 overflow-y-auto p-2.5 space-y-2 bg-white"></div>
+
+      <!-- Sidebar Footer -->
+      <div class="p-2.5 border-t border-stone-200 bg-stone-50 space-y-1.5 text-xs">
+        <div class="grid grid-cols-2 gap-1.5">
+          <button type="button" onclick="exportCourseBundle('full')"
+            class="min-h-[32px] py-1 px-2 rounded-lg bg-white border border-stone-200 hover:bg-[#fdf2f2] hover:border-[#e5b8b8] text-stone-700 hover:text-[#800000] font-semibold text-[11px] truncate transition">
+            ↓ Save JSON
+          </button>
+          <label class="min-h-[32px] py-1 px-2 rounded-lg bg-white border border-stone-200 hover:bg-[#fdf2f2] hover:border-[#e5b8b8] text-stone-700 hover:text-[#800000] font-semibold text-[11px] flex items-center justify-center cursor-pointer truncate transition">
+            ↑ Load JSON
+            <input type="file" accept=".json" class="hidden" onchange="importCourseBundle(event)" />
+          </label>
+        </div>
+
+        <button type="button" onclick="resetToDefault15WeekTemplate()"
+          class="w-full min-h-[30px] py-1 px-2 rounded-lg text-[11px] font-semibold text-stone-500 hover:text-[#800000] hover:bg-[#fdf2f2] transition text-center">
+          ↺ Reset Default 15-Week Skeleton
+        </button>
+      </div>
+    </aside>
+
+    <!-- =======================================================================
+         RIGHT PANEL: COMPACT 44PX TOP BAR + INFINITE CANVAS + BOTTOM DOCK
+         ======================================================================= -->
+    <div class="relative flex-1 h-full flex flex-col min-w-0">
+
+      <!-- Compact Top Bar (Height 44px) with Lafayette Maroon Accent Strip -->
+      <header id="top-header-bar" class="no-print h-[44px] w-full bg-white/95 backdrop-blur border-b border-stone-200 border-t-2 border-t-[#800000] px-2 flex items-center justify-between gap-1.5 z-30 shrink-0">
+        <!-- Left: Sidebar Toggle + Breadcrumb/Title + Quick Rename -->
+        <div class="flex items-center gap-1.5 min-w-0 flex-1">
+          <button type="button" id="btn-toggle-sidebar" onclick="toggleSidebar()"
+            class="h-8 w-8 flex items-center justify-center rounded-lg bg-[#fdf2f2] hover:bg-[#800000] text-[#800000] hover:text-white border border-[#e5b8b8] font-bold text-sm shrink-0 transition"
+            title="Open / Close Course Notebook Sidebar">
+            ☰
+          </button>
+
+          <div class="min-w-0 flex-1 flex items-center gap-1">
+            <span id="active-page-breadcrumb" class="hidden md:inline text-[11px] font-medium text-stone-400 truncate shrink-0 max-w-[190px]">
+              Week 1 / Lectures /
+            </span>
+            <input id="active-page-title-input" type="text" value="Monday"
+              onchange="renameActivePage(this.value)"
+              class="min-w-0 flex-1 bg-transparent hover:bg-stone-100 focus:bg-white font-bold text-slate-800 text-xs px-1.5 py-1 rounded-md border border-transparent focus:border-[#800000] focus:outline-none truncate"
+              title="Tap to rename current document" />
+            <button type="button" onclick="focusActiveTitleInput()"
+              class="h-7 w-7 flex items-center justify-center rounded-md text-stone-400 hover:text-[#800000] hover:bg-[#fdf2f2] text-xs shrink-0 transition"
+              title="Rename Document">
+              ✎
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Controls: Page Format + Present + (Hidden Student Mode Toggle) + S-Pen Only + Focus + Overflow Menu -->
+        <div class="flex items-center gap-1 shrink-0">
+          <!-- Page Format Switcher (16:9 Lecture vs A4 Assignment) -->
+          <button type="button" id="btn-page-format-toggle" onclick="toggleActivePageFormat()"
+            class="h-8 flex items-center gap-1 px-2 rounded-lg text-[11px] font-semibold bg-stone-100 hover:bg-stone-200 text-slate-800 border border-stone-200 transition"
+            title="Switch Document Size: 16:9 Lecture Widescreen vs A4 Assignment Portrait">
+            <span id="page-format-icon">📐</span>
+            <span id="page-format-label">16:9</span>
+          </button>
+
+          <!-- Lecture Presentation Mode Trigger -->
+          <button type="button" id="btn-present-mode" onclick="enterPresentationMode()"
+            class="h-8 flex items-center gap-1 px-2.5 rounded-lg text-[11px] font-bold bg-[#800000] hover:bg-[#660000] text-white shadow-2xs transition"
+            title="Start Full-Screen Lecture Presentation View (F5)">
+            <span>▶</span>
+            <span class="hidden sm:inline">Present</span>
+          </button>
+
+          <!-- Course Mode Pill (Hidden via ENABLE_STUDENT_VIEW = false; backend kept intact) -->
+          <div id="mode-toggle-btn" class="student-only-ui hidden items-center bg-stone-100 p-0.5 rounded-lg text-[11px] font-semibold">
+            <button type="button" id="role-btn-instructor" onclick="setAppRole('instructor')"
+              class="h-7 px-2 rounded-md transition bg-[#800000] text-white shadow-2xs">
+              Instr
+            </button>
+            <button type="button" id="role-btn-student" onclick="setAppRole('student')"
+              class="h-7 px-2 rounded-md transition text-slate-600 hover:text-slate-900">
+              Student
+            </button>
+          </div>
+
+          <!-- Active Stylus Palm Rejection Toggle (Windows Surface Pen, Samsung S Pen, Apple Pencil) -->
+          <button type="button" id="btn-pen-only-toggle" onclick="togglePenOnlyMode()"
+            class="h-8 flex items-center gap-1 px-2 rounded-lg text-[11px] font-semibold transition bg-emerald-700 text-white shadow-2xs"
+            title="Active Stylus Only (Surface Pen / S Pen / Apple Pencil): Fingers pan & zoom safely; only active stylus draws">
+            <span>✒ Stylus</span>
+          </button>
+
+          <!-- Focus Mode Button -->
+          <button type="button" onclick="toggleFocusMode()"
+            class="h-8 flex items-center gap-1 px-2 rounded-lg text-[11px] font-semibold bg-stone-100 hover:bg-stone-200 text-slate-700 transition"
+            title="Focus Mode (Hide Top & Bottom Bars)">
+            <span>⤢</span>
+            <span class="hidden md:inline">Focus</span>
+          </button>
+
+          <!-- Overflow Menu Trigger -->
+          <div class="relative">
+            <button type="button" id="btn-overflow-menu" onclick="toggleOverflowMenu(event)"
+              class="h-8 w-8 flex items-center justify-center rounded-lg bg-stone-100 hover:bg-stone-200 text-slate-800 font-bold text-sm"
+              title="More Actions (Format, Present, Save/Load, Sync, Grid, PDF)">
+              ⋯
+            </button>
+
+            <div id="overflow-menu-dropdown"
+              class="hidden absolute right-0 top-9 w-60 bg-white rounded-xl shadow-2xl border border-stone-200 py-1.5 z-50 text-xs font-medium text-slate-700">
+              <button type="button" onclick="enterPresentationMode(); closeOverflowMenu();"
+                class="w-full px-3.5 py-2 text-left hover:bg-[#fdf2f2] text-[#800000] font-bold flex items-center justify-between">
+                <span>▶ Presentation View</span>
+                <span class="text-[10px] text-[#800000]/60">F5</span>
+              </button>
+              <button type="button" onclick="toggleActivePageFormat(); closeOverflowMenu();"
+                class="w-full px-3.5 py-2 text-left hover:bg-stone-50 flex items-center justify-between">
+                <span>Document Format</span>
+                <span id="overflow-format-label" class="px-2 py-0.5 rounded bg-stone-100 text-slate-700 font-mono text-[10px] font-bold">16:9 Slide</span>
+              </button>
+              <button type="button" onclick="toggleActivePagePublished(); closeOverflowMenu();"
+                class="w-full px-3.5 py-2 text-left hover:bg-stone-50 flex items-center justify-between">
+                <span>Visibility Status</span>
+                <span id="overflow-publish-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Published</span>
+              </button>
+              <button type="button" onclick="cycleGridStyle(); closeOverflowMenu();"
+                class="w-full px-3.5 py-2 text-left hover:bg-stone-50 flex items-center justify-between">
+                <span>Cycle Page Grid</span>
+                <span id="overflow-grid-label" class="text-[11px] text-stone-400">Dots</span>
+              </button>
+              <button type="button" onclick="addSlidePage(); closeOverflowMenu();"
+                class="w-full px-3.5 py-2 text-left hover:bg-stone-50">
+                + Append Page / Slide
+              </button>
+              <div class="my-1 border-t border-stone-100"></div>
+              <button type="button" onclick="exportCourseBundle('full'); closeOverflowMenu();"
+                class="w-full px-3.5 py-2 text-left hover:bg-stone-50">
+                ↓ Save Course JSON
+              </button>
+              <label class="w-full px-3.5 py-2 text-left hover:bg-stone-50 flex items-center cursor-pointer">
+                ↑ Load Course JSON
+                <input type="file" accept=".json" class="hidden" onchange="importCourseBundle(event); closeOverflowMenu();" />
+              </label>
+              <button type="button" onclick="openSyncModal(); closeOverflowMenu();"
+                class="w-full px-3.5 py-2 text-left hover:bg-[#fdf2f2] text-[#800000] font-semibold">
+                ⇄ GitHub / Course Sync
+              </button>
+              <button type="button" onclick="exportToPDF(); closeOverflowMenu();"
+                class="w-full px-3.5 py-2 text-left hover:bg-stone-50 font-semibold">
+                🖨 Export Vector PDF
+              </button>
+              <div class="my-1 border-t border-stone-100"></div>
+              <button type="button" onclick="resetToDefault15WeekTemplate(); closeOverflowMenu();"
+                class="w-full px-3.5 py-2 text-left hover:bg-[#fdf2f2] text-[#800000] font-semibold">
+                ↺ Reset 15-Week Course
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Active Stylus Barrel Eraser Badge -->
+      <div id="barrel-eraser-badge" class="no-print hidden fixed top-14 left-1/2 -translate-x-1/2 z-40 px-3 py-1 rounded-full bg-red-600 text-white text-xs font-bold shadow-lg pointer-events-none">
+        🧹 Stylus Eraser Active
+      </div>
+
+      <!-- Floating Restore Pill (Visible only when Focus Mode hides top/bottom bars) -->
+      <div id="focus-restore-pill" class="no-print hidden fixed top-2.5 right-2.5 z-40 glass-bar px-2.5 py-1 rounded-full flex items-center gap-1.5 text-xs font-semibold shadow-lg border-[#e5b8b8]">
+        <button type="button" onclick="fitActiveSlideToViewport()" class="px-2 py-1 rounded-full hover:bg-stone-100 font-mono text-[11px]" id="focus-zoom-label">100%</button>
+        <button type="button" onclick="toggleFocusMode()" class="px-3 py-1 rounded-full bg-[#800000] hover:bg-[#660000] text-white text-[11px] font-bold">
+          ⤡ Exit Focus
+        </button>
+      </div>
+
+      <!-- Floating Lasso Selection Bar -->
+      <div id="lasso-floating-bar" class="no-print hidden fixed top-14 left-1/2 -translate-x-1/2 z-40 glass-bar px-3 py-1.5 rounded-2xl flex items-center gap-2 text-xs font-semibold shadow-xl border-[#e5b8b8]">
+        <span id="lasso-selection-count" class="text-[#800000] font-bold">0 selected</span>
+        <span id="lasso-scale-badge" class="hidden px-2 py-0.5 rounded-full bg-[#fdf2f2] text-[#800000] font-mono text-[11px]">100%</span>
+        <button type="button" onclick="duplicateLassoSelection()"
+          class="min-h-[30px] px-2.5 py-1 rounded-xl bg-[#800000] hover:bg-[#660000] text-white text-[11px] font-bold">
+          Duplicate
+        </button>
+        <button type="button" onclick="deleteLassoSelection()"
+          class="min-h-[30px] px-2.5 py-1 rounded-xl bg-red-600 hover:bg-red-700 text-white text-[11px] font-bold">
+          Delete
+        </button>
+        <button type="button" onclick="clearLassoSelection()"
+          class="min-h-[30px] px-2.5 py-1 rounded-xl bg-stone-200 hover:bg-stone-300 text-slate-700 text-[11px] font-semibold">
+          Done
+        </button>
+      </div>
+
+      <!-- =====================================================================
+           INFINITE PAN / ZOOM VIEWPORT
+           ===================================================================== -->
+      <main id="viewport" class="tool-pen">
+        <div id="world"></div>
+      </main>
+
+      <!-- =====================================================================
+           BOTTOM CREATION & ANNOTATION DOCK (ANDROID CHROME SAFE-AREA ANCHORED)
+           ===================================================================== -->
+      <div id="bottom-dock" class="no-print glass-bar">
+        <!-- Collapse Dock Grip -->
+        <button type="button" onclick="setDockMinimized(true)"
+          class="min-h-[36px] min-w-[30px] flex items-center justify-center rounded-xl text-stone-500 hover:bg-stone-100 font-bold text-sm shrink-0"
+          title="Collapse Bottom Toolbar">
+          ⌄
+        </button>
+
+        <!-- Select / Move Cards & Images -->
+        <button type="button" id="tool-select" onclick="setTool('select')"
+          class="tool-btn min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition shrink-0"
+          title="Select, Move & Resize Cards or Pasted Images">
+          <span>↖</span>
+          <span class="hidden sm:inline">Select</span>
+        </button>
+
+        <!-- Freehand Lasso + 4-Corner Group Scale -->
+        <button type="button" id="tool-lasso" onclick="setTool('lasso')"
+          class="tool-btn min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition shrink-0"
+          title="Lasso Select Strokes & Cards (Move & 4-Corner Resize)">
+          <span>🪢</span>
+          <span class="hidden sm:inline">Lasso</span>
+        </button>
+
+        <!-- Vector Pen -->
+        <button type="button" id="tool-pen" onclick="setTool('pen')"
+          class="tool-btn min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold bg-[#800000] text-white shadow-xs transition shrink-0"
+          title="Pressure-Sensitive Pen">
+          <span>✒️</span>
+          <span class="hidden sm:inline">Pen</span>
+        </button>
+
+        <!-- Highlighter -->
+        <button type="button" id="tool-highlighter" onclick="setTool('highlighter')"
+          class="tool-btn min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition shrink-0"
+          title="Highlighter">
+          <span>🖍️</span>
+          <span class="hidden sm:inline">Highlight</span>
+        </button>
+
+        <!-- Eraser -->
+        <button type="button" id="tool-eraser" onclick="setTool('eraser')"
+          class="tool-btn min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition shrink-0"
+          title="Stroke Eraser (Or Hold S-Pen Barrel Button)">
+          <span>🧹</span>
+          <span class="hidden sm:inline">Erase</span>
+        </button>
+
+        <!-- Color Swatches & Stroke Width -->
+        <div class="flex items-center gap-1.5 px-2 border-x border-stone-200 shrink-0">
+          <button type="button" onclick="setInkColor('#0f172a')" class="color-swatch w-5 h-5 rounded-full bg-slate-900 ring-2 ring-offset-1 ring-[#800000]" data-color="#0f172a" title="Black"></button>
+          <button type="button" onclick="setInkColor('#800000')" class="color-swatch w-5 h-5 rounded-full bg-[#800000]" data-color="#800000" title="Lafayette Maroon"></button>
+          <button type="button" onclick="setInkColor('#1e3a8a')" class="color-swatch w-5 h-5 rounded-full bg-blue-900" data-color="#1e3a8a" title="Navy"></button>
+          <button type="button" onclick="setInkColor('#047857')" class="color-swatch w-5 h-5 rounded-full bg-emerald-700" data-color="#047857" title="Emerald"></button>
+          <button type="button" onclick="setInkColor('#d97706')" class="color-swatch w-5 h-5 rounded-full bg-amber-600" data-color="#d97706" title="Amber"></button>
+          <input id="ink-size-slider" type="range" min="2" max="16" value="4" oninput="setInkSize(this.value)" class="w-12 ml-0.5 accent-[#800000] cursor-pointer" title="Stroke Width" />
+        </div>
+
+        <!-- Undo / Redo -->
+        <div class="flex items-center gap-0.5 pr-1 border-r border-stone-200 shrink-0">
+          <button type="button" onclick="undoStroke()" class="min-h-[36px] min-w-[34px] flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 font-bold" title="Undo (Ctrl+Z)">↶</button>
+          <button type="button" onclick="redoStroke()" class="min-h-[36px] min-w-[34px] flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 font-bold" title="Redo (Ctrl+Y)">↷</button>
+        </div>
+
+        <!-- Add Cards -->
+        <button type="button" onclick="addMarkdownCard()" class="min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-700 hover:bg-[#fdf2f2] hover:text-[#800000] transition shrink-0" title="Add Markdown + MathJax Card">
+          <span class="font-mono font-bold text-[#800000]">M↓</span>
+          <span>+ Math</span>
+        </button>
+
+        <button type="button" onclick="addCodeBlockCard()" class="min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold bg-slate-900 text-slate-100 hover:bg-slate-800 transition shrink-0" title="Add MATLAB / Python / C++ Code Block">
+          <span class="font-mono text-sky-400">&lt;/&gt;</span>
+          <span>+ Code</span>
+        </button>
+
+        <button type="button" onclick="openSvgBuilderModal()" class="min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-700 hover:bg-[#fdf2f2] hover:text-[#800000] transition shrink-0" title="Create SVG Vector Diagram">
+          <span class="text-[#800000] font-bold">⬡</span>
+          <span>+ SVG</span>
+        </button>
+
+        <button type="button" onclick="openIframeModal()" class="min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold bg-[#fdf2f2] text-[#800000] border border-[#e5b8b8] hover:bg-[#f9e1e1] transition shrink-0" title="Embed Simulator Iframe">
+          <span>🌐</span>
+          <span>+ Iframe</span>
+        </button>
+
+        <button type="button" onclick="pasteImageFromClipboardButton()" class="min-h-[36px] flex items-center gap-1 px-2.5 py-1 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100 transition shrink-0" title="Paste Image from Clipboard">
+          <span>📋</span>
+          <span>Paste</span>
+        </button>
+
+        <button type="button" onclick="fitActiveSlideToViewport()" id="zoom-level-btn" class="min-h-[36px] px-2 py-1 rounded-xl text-[11px] font-mono text-slate-600 hover:bg-slate-100 shrink-0" title="Fit Slide to Screen">
+          100%
+        </button>
+      </div>
+
+      <!-- Always-Reachable Bottom-Right Focus / Dock Restore Pill -->
+      <button type="button" id="focus-toggle-btn" onclick="handleFocusOrRestoreDockTap()"
+        class="no-print glass-bar min-h-[44px] px-3 py-1.5 rounded-2xl flex items-center justify-center gap-1 text-xs font-bold text-[#800000] border-[#e5b8b8] hover:bg-[#fdf2f2] active:scale-95 shadow-lg"
+        title="Toggle Focus Mode or Restore Toolbar">
+        <span id="focus-toggle-icon">⤢</span>
+        <span id="focus-toggle-label">Focus</span>
+      </button>
+
+      <!-- Presentation Mode Floating Presenter HUD -->
+      <div id="presentation-hud" class="no-print hidden bg-slate-900/92 backdrop-blur-md border border-slate-700/80 text-white px-2.5 py-1.5 rounded-2xl shadow-2xl flex items-center gap-1.5 text-xs">
+        <button type="button" onclick="stepPresentationSlide(-1)"
+          class="min-h-[38px] min-w-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 active:scale-95 font-bold flex items-center justify-center"
+          title="Previous Slide (Left Arrow / PageUp)">
+          ◀
+        </button>
+
+        <div class="px-2.5 py-1 text-center min-w-[96px]">
+          <div id="present-slide-counter" class="font-mono font-bold text-xs text-white">Slide 1 / 1</div>
+          <div id="present-doc-subtitle" class="text-[10px] text-slate-400 truncate max-w-[130px]">Lecture</div>
+        </div>
+
+        <button type="button" onclick="stepPresentationSlide(1)"
+          class="min-h-[38px] min-w-[38px] px-2.5 rounded-xl bg-[#800000] hover:bg-[#660000] active:scale-95 font-bold flex items-center justify-center"
+          title="Next Slide (Right Arrow / Space / PageDown)">
+          ▶
+        </button>
+
+        <div class="h-6 w-px bg-slate-700 mx-0.5"></div>
+
+        <button type="button" onclick="addSlidePageDuringPresentation()"
+          class="min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold flex items-center gap-1"
+          title="Insert Blank Slide After Current">
+          <span>+ Slide</span>
+        </button>
+
+        <button type="button" id="present-laser-btn" onclick="setPresentationPointerTool('laser')"
+          class="min-h-[38px] px-2.5 rounded-xl bg-red-600 text-white font-semibold flex items-center gap-1 transition"
+          title="Red Laser Pointer">
+          <span>🔴</span>
+          <span class="hidden sm:inline">Laser</span>
+        </button>
+
+        <button type="button" id="present-ink-btn" onclick="setPresentationPointerTool('ink')"
+          class="min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold flex items-center gap-1 transition"
+          title="Live S-Pen Ink Annotation">
+          <span>✒</span>
+          <span class="hidden sm:inline">Ink</span>
+        </button>
+
+        <div class="h-6 w-px bg-slate-700 mx-0.5"></div>
+
+        <button type="button" onclick="exitPresentationMode()"
+          class="min-h-[38px] px-3 rounded-xl bg-slate-800 hover:bg-red-900/80 text-slate-200 font-bold"
+          title="Exit Presentation Mode (Esc)">
+          ✕ Exit
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: MARKDOWN + MATHJAX 3 EDITOR
+       ========================================================================= -->
+  <div id="markdown-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="font-bold text-slate-800 text-base">Markdown &amp; MathJax 3 Card</h3>
+          <p class="text-xs text-slate-500">Supports inline <code>$...$</code> and display <code>$$...$$</code> LaTeX equations</p>
+        </div>
+        <button type="button" onclick="closeModal('markdown-modal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+
+      <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 overflow-y-auto">
+        <div class="flex flex-col gap-2">
+          <input id="md-card-title" type="text" placeholder="Card Title (e.g., Equations of Motion)"
+            class="px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold focus:outline-none focus:border-[#800000]" />
+          <textarea id="md-editor-textarea" oninput="updateMarkdownLivePreview()"
+            class="flex-1 min-h-[240px] p-3 rounded-xl border border-slate-300 font-mono text-xs leading-relaxed focus:outline-none focus:border-[#800000]"
+            placeholder="Write Markdown + LaTeX here..."></textarea>
+        </div>
+        <div class="flex flex-col gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Live SVG MathJax Preview</span>
+          <div id="md-live-preview" class="flex-1 min-h-[240px] p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 overflow-y-auto md-rendered text-sm"></div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('markdown-modal')" class="min-h-[36px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200">Cancel</button>
+        <button type="button" onclick="saveMarkdownModal()" class="min-h-[36px] px-5 py-2 rounded-xl text-xs font-semibold bg-[#800000] text-white hover:bg-[#660000]">Save Card</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: EMBED SIMULATOR IFRAME + COURSE-SPECIFIC PRESETS
+       ========================================================================= -->
+  <div id="iframe-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="font-bold text-slate-800 text-base">Embed Interactive Web Simulator</h3>
+          <p class="text-xs text-slate-500">Full-fill responsive scaling with unlocked interaction</p>
+        </div>
+        <button type="button" onclick="closeModal('iframe-modal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1.5">Course Simulator Presets</label>
+          <div id="course-iframe-presets-list" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <div class="space-y-2.5 pt-2 border-t border-slate-100">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Simulator Title</label>
+            <input id="iframe-title-input" type="text" placeholder="e.g., ME377 Simulator"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:border-[#800000]" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">HTTPS URL</label>
+            <input id="iframe-url-input" type="url" placeholder="https://..."
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono focus:outline-none focus:border-[#800000]" />
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <div class="flex items-center gap-2">
+              <label class="font-semibold text-slate-600">Virtual Viewport Width:</label>
+              <select id="iframe-vw-input" class="px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-xs bg-white">
+                <option value="1024">1024 px</option>
+                <option value="1280" selected>1280 px (Standard)</option>
+                <option value="1440">1440 px</option>
+                <option value="1600">1600 px</option>
+                <option value="1920">1920 px</option>
+              </select>
+            </div>
+            <button type="button" onclick="saveCurrentUrlToCoursePresets()"
+              class="px-3 py-1.5 rounded-xl bg-[#fdf2f2] text-[#800000] border border-[#e5b8b8] hover:bg-[#f9e1e1] font-semibold">
+              + Save to Course Presets
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('iframe-modal')" class="min-h-[36px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200">Cancel</button>
+        <button type="button" onclick="insertIframeCardFromModal()" class="min-h-[36px] px-5 py-2 rounded-xl text-xs font-semibold bg-[#800000] text-white hover:bg-[#660000]">Embed Simulator</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: SVG VECTOR DIAGRAM BUILDER
+       ========================================================================= -->
+  <div id="svg-builder-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="font-bold text-slate-800 text-base">Custom Vector SVG Diagram</h3>
+          <p class="text-xs text-slate-500">Insert crisp resolution-independent free-body diagrams or plots</p>
+        </div>
+        <button type="button" onclick="closeModal('svg-builder-modal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+
+      <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 overflow-y-auto text-xs">
+        <div class="flex flex-col gap-2">
+          <input id="svg-figure-title" type="text" value="Free-Body Diagram"
+            class="px-3 py-2 rounded-xl border border-slate-300 font-semibold focus:outline-none focus:border-[#800000]" />
+          <textarea id="svg-code-textarea" oninput="updateSvgBuilderPreview()"
+            class="flex-1 min-h-[210px] p-3 rounded-xl border border-slate-300 font-mono text-[11px] focus:outline-none focus:border-[#800000]"></textarea>
+        </div>
+        <div class="flex flex-col gap-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Live SVG Preview</span>
+          <div id="svg-live-preview" class="flex-1 min-h-[210px] p-3 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden"></div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('svg-builder-modal')" class="min-h-[36px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200">Cancel</button>
+        <button type="button" onclick="insertSvgFigureToCanvas()" class="min-h-[36px] px-5 py-2 rounded-xl text-xs font-semibold bg-[#800000] text-white hover:bg-[#660000]">Insert Figure</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: FORK / CLONE COURSE
+       ========================================================================= -->
+  <div id="fork-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
+        <h3 class="font-bold text-slate-800 text-base">Fork Course Notebook</h3>
+        <button type="button" onclick="closeModal('fork-modal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <p class="text-slate-600">Create a clean copy of this 15-week structure and simulator presets for a new course or semester.</p>
+        <div>
+          <label class="block font-semibold text-slate-700 mb-1">New Course Code &amp; Title</label>
+          <input id="fork-course-title-input" type="text" placeholder="e.g., ME 377 — Kinematics & Dynamics (Fall 2026)"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 focus:outline-none focus:border-[#800000]" />
+        </div>
+        <label class="flex items-center gap-2 pt-1 cursor-pointer">
+          <input id="fork-strip-ink-checkbox" type="checkbox" checked class="accent-[#800000]" />
+          <span class="text-slate-700 font-medium">Clear handwritten ink strokes (keep cards &amp; simulators)</span>
+        </label>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+        <button type="button" onclick="closeModal('fork-modal')" class="min-h-[36px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200">Cancel</button>
+        <button type="button" onclick="executeForkCourse()" class="min-h-[36px] px-5 py-2 rounded-xl text-xs font-semibold bg-[#800000] text-white hover:bg-[#660000]">Create Forked Course</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: COURSE PUBLISHING & GITHUB / STUDENT SYNC
+       ========================================================================= -->
+  <div id="sync-modal" class="no-print hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="font-bold text-slate-800 text-base">EngNotes Course Publishing &amp; Sync</h3>
+          <p class="text-xs text-slate-500">Publish course templates to GitHub or export JSON bundles</p>
+        </div>
+        <button type="button" onclick="closeModal('sync-modal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1.5">
+          <div class="font-bold text-slate-800 flex items-center justify-between">
+            <span>Course Manifest Status</span>
+            <span id="sync-published-stats" class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold"></span>
+          </div>
+          <p class="text-slate-600 leading-relaxed">
+            Pages marked <strong>Published</strong> are bundled into <code>course-manifest.json</code> along with your course simulator presets and annotations. When hosted on GitHub Pages, EngNotes automatically loads <code>./course-manifest.json</code> for visitors.
+          </p>
+          <label class="flex items-center gap-2 pt-1.5 cursor-pointer text-slate-700 font-semibold">
+            <input id="publish-include-ink-checkbox" type="checkbox" checked class="accent-[#800000]" />
+            <span>Include handwritten stylus annotations in published manifest</span>
+          </label>
+        </div>
+
+        <div class="student-only-ui bg-[#fdf2f2] border border-[#e5b8b8] rounded-xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+          <div>
+            <div class="font-bold text-[#800000]">Simulate Student Template Sync</div>
+            <p class="text-[11px] text-[#660000]">
+              Publishes active pages, switches to Student Mode, and merges updates over existing student ink.
+            </p>
+          </div>
+          <button type="button" onclick="runSimulatedStudentSyncDemo()"
+            class="shrink-0 min-h-[36px] px-3.5 py-2 rounded-xl bg-[#800000] hover:bg-[#660000] text-white font-semibold">
+            ▶ Run Sync Demo
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">GitHub Owner / Username</label>
+            <input id="gh-owner-input" type="text" placeholder="e.g., alexanderallenbrown"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono focus:outline-none focus:border-[#800000]" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Repository Name</label>
+            <input id="gh-repo-input" type="text" placeholder="e.g., engnotes-course"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono focus:outline-none focus:border-[#800000]" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">Manifest Path</label>
+            <input id="gh-path-input" type="text" value="course-manifest.json"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono focus:outline-none focus:border-[#800000]" />
+          </div>
+          <div>
+            <label class="block font-semibold text-slate-700 mb-1">GitHub Personal Access Token (Optional)</label>
+            <input id="gh-token-input" type="password" placeholder="ghp_..."
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono focus:outline-none focus:border-[#800000]" />
+          </div>
+        </div>
+      </div>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex gap-2">
+          <button type="button" onclick="exportPublishedManifestFile()" class="min-h-[36px] px-3 py-2 rounded-xl text-xs font-semibold bg-slate-200 hover:bg-slate-300 text-slate-800">
+            ↓ Download Manifest
+          </button>
+          <label class="min-h-[36px] px-3 py-2 rounded-xl text-xs font-semibold bg-slate-200 hover:bg-slate-300 text-slate-800 flex items-center cursor-pointer">
+            ↑ Merge Manifest
+            <input type="file" accept=".json" class="hidden" onchange="handleMergeManifestFile(event)" />
+          </label>
+        </div>
+
+        <div class="flex gap-2">
+          <button type="button" onclick="pullAndMergeFromGithub()" class="student-only-ui min-h-[36px] px-3.5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white">
+            ↓ Student: Pull Updates
+          </button>
+          <button type="button" onclick="pushManifestToGithub()" class="min-h-[36px] px-4 py-2 rounded-xl text-xs font-semibold bg-[#800000] hover:bg-[#660000] text-white">
+            ↑ Publish to GitHub
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       MODAL: CONFIRMATION DIALOG (REPLACES NATIVE confirm())
+       ========================================================================= -->
+  <div id="confirm-modal" class="no-print hidden fixed inset-0 z-[80] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 bg-slate-50">
+        <h3 id="confirm-modal-title" class="font-bold text-slate-800 text-sm">Confirm Action</h3>
+      </div>
+      <div class="p-5">
+        <p id="confirm-modal-message" class="text-xs text-slate-600 leading-relaxed"></p>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+        <button type="button" id="confirm-modal-cancel" class="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200">Cancel</button>
+        <button type="button" id="confirm-modal-ok" class="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-semibold bg-[#800000] text-white hover:bg-[#660000]">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden File Input for Code Output PNG Attachment -->
+  <input id="code-output-file-input" type="file" accept="image/*" class="hidden" onchange="handleCodeOutputFileSelected(event)" />
+
+  <!-- Hidden Print Container for Vector PDF Export -->
+  <div id="print-pages-container" class="hidden"></div>
+
+  <!-- =========================================================================
+       APPLICATION LOGIC (ENGNOTES V4.3 — SELF-CONTAINED & DEFENSIVE)
+       ========================================================================= -->
+  <script>
+    const ENABLE_STUDENT_VIEW = false; // Set to true in the future to re-enable Student View UI
+    const STORAGE_KEY_PREFIX = 'engnotes_notebook_v4_3_';
+    const LEGACY_STORAGE_KEYS = [
+      'engnotes_notebook_v4_instructor_ENGR101-15week-semester-template',
+      'kinemanote_notebook_v4_1',
+      'kinemanote_notebook_v4',
+      'kinemanote_notebook_v9_instructor_course-15week-semester-template'
+    ];
+
+    const PAGE_FORMATS = {
+      '16:9': { key: '16:9', width: 1280, height: 720, label: '16:9', fullLabel: '16:9 Slide', icon: '📐' },
+      'a4': { key: 'a4', width: 794, height: 1123, label: 'A4', fullLabel: 'A4 Portrait', icon: '📄' }
+    };
+    const SLIDE_GAP = 48;
+    const SECTION_COLORS = ['#800000', '#991b1b', '#660000', '#b91c1c', '#7f1d1d', '#a16207'];
+    const iframeResizeObservers = new Map();
+
+    /* -------------------------------------------------------------------------
+       1. COURSE SIMULATOR PRESETS & 15-WEEK SKELETON FACTORY
+       ------------------------------------------------------------------------- */
+    function getDefaultCourseIframePresets() {
+      return [
+        {
+          id: 'preset-me377',
+          title: 'ME377 Simulator',
+          url: 'https://alexanderallenbrown.github.io/ME377_Simulator',
+          virtualWidth: 1280
+        },
+        {
+          id: 'preset-planar-kinematics',
+          title: 'Planar Kinematics Workbench',
+          url: 'https://alexanderallenbrown.github.io/planar_kinematics_workbench',
+          virtualWidth: 1280
+        }
+      ];
+    }
+
+    function ensureCoursePresets(nb) {
+      if (!nb) return;
+      if (!Array.isArray(nb.iframePresets) || nb.iframePresets.length === 0) {
+        nb.iframePresets = getDefaultCourseIframePresets();
+      }
+    }
+
+    function createBlankSlide(id, formatKey = '16:9') {
+      return {
+        id: id || ('slide-' + Math.random().toString(36).slice(2, 9)),
+        format: formatKey === 'a4' ? 'a4' : '16:9',
+        grid: 'dots',
+        cards: [],
+        strokes: []
+      };
+    }
+
+    function createBlankPage(id, title, published = true, formatKey = '16:9') {
+      return {
+        id,
+        title,
+        published,
+        format: formatKey === 'a4' ? 'a4' : '16:9',
+        updatedAt: Date.now(),
+        slides: [createBlankSlide(id + '-s1', formatKey)]
+      };
+    }
+
+    function createGenericCourseNotebook() {
+      const sections = [
+        {
+          id: 'sec-course-info',
+          title: 'Course Info & Syllabus',
+          color: '#800000',
+          expanded: false,
+          subsections: [
+            {
+              id: 'sub-syllabus',
+              title: 'General Information',
+              expanded: true,
+              pages: [
+                createBlankPage('page-syllabus', 'Syllabus & Policies', true, 'a4')
+              ]
+            }
+          ]
+        }
+      ];
+
+      for (let w = 1; w <= 15; w++) {
+        sections.push({
+          id: `sec-week-${w}`,
+          title: `Week ${w}`,
+          color: SECTION_COLORS[(w - 1) % SECTION_COLORS.length],
+          expanded: w === 1,
+          subsections: [
+            {
+              id: `sub-w${w}-lec`,
+              title: 'Lectures',
+              expanded: true,
+              pages: [
+                createBlankPage(`page-w${w}-mon`, 'Monday', true, '16:9'),
+                createBlankPage(`page-w${w}-wed`, 'Wednesday', true, '16:9'),
+                createBlankPage(`page-w${w}-fri`, 'Friday', true, '16:9')
+              ]
+            },
+            {
+              id: `sub-w${w}-asgn`,
+              title: 'Assignments',
+              expanded: true,
+              pages: [
+                createBlankPage(`page-w${w}-asgn1`, `Week ${w} Assignment`, true, 'a4')
+              ]
+            }
+          ]
+        });
+      }
+
+      return {
+        courseId: 'ENGR101-15week-semester-template',
+        courseTitle: 'ENGR 101 — Engineering Mechanics & Analysis',
+        iframePresets: getDefaultCourseIframePresets(),
+        sections
+      };
+    }
+
+    /* -------------------------------------------------------------------------
+       2. GLOBAL APPLICATION STATE
+       ------------------------------------------------------------------------- */
+    const isMobileOrTablet = () => window.innerWidth <= 960;
+
+    const appState = {
+      role: 'instructor',
+      currentMode: 'instructor',
+      sidebarOpen: !isMobileOrTablet(),
+      focusMode: false,
+      dockMinimized: false,
+      presentation: {
+        active: false,
+        slideIndex: 0,
+        pointerTool: 'laser', // 'laser' | 'ink'
+        hudTimer: null
+      },
+      penOnly: true,
+      tool: 'pen',
+      previousToolBeforeBarrel: 'pen',
+      barrelEraserActive: false,
+      inkColor: '#0f172a',
+      inkSize: 4,
+      viewport: { x: 40, y: 24, zoom: 0.72 },
+      notebook: null,
+      activePageId: 'page-w1-mon',
+      selectedCardId: null,
+      editingMarkdownCardId: null,
+      pendingCodeOutputCardId: null,
+      redoStack: [],
+      lasso: {
+        polygon: [],
+        selectedStrokeIds: new Set(),
+        selectedCardIds: new Set(),
+        bbox: null
+      }
+    };
+
+    /* -------------------------------------------------------------------------
+       3. STORAGE & PAGE LOOKUP HELPERS (WITH LEGACY MIGRATION)
+       ------------------------------------------------------------------------- */
+    function isValidNotebook(nb) {
+      return nb && typeof nb === 'object' && Array.isArray(nb.sections) && nb.sections.length > 0;
+    }
+
+    function getStorageKey(role = appState.role, courseId = appState.notebook && appState.notebook.courseId) {
+      return `${STORAGE_KEY_PREFIX}${role}_${courseId || 'ENGR101-15week-semester-template'}`;
+    }
+
+    function saveNotebookToLocalStorage() {
+      try {
+        if (!appState.notebook) return;
+        localStorage.setItem(getStorageKey(), JSON.stringify(appState.notebook));
+      } catch (err) {
+        console.warn('LocalStorage save warning:', err);
+      }
+    }
+
+    function loadNotebookFromLocalStorage(role, courseId) {
+      try {
+        const primaryKey = getStorageKey(role, courseId);
+        let raw = localStorage.getItem(primaryKey);
+
+        if (!raw && role === 'instructor') {
+          for (const legacyKey of LEGACY_STORAGE_KEYS) {
+            const legacyRaw = localStorage.getItem(legacyKey);
+            if (legacyRaw) {
+              raw = legacyRaw;
+              break;
+            }
+          }
+        }
+
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!isValidNotebook(parsed)) return null;
+        ensureCoursePresets(parsed);
+        return parsed;
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function findPageContext(pageId = appState.activePageId) {
+      if (!appState.notebook || !Array.isArray(appState.notebook.sections)) return null;
+      for (const sec of appState.notebook.sections) {
+        for (const sub of sec.subsections || []) {
+          for (const pg of sub.pages || []) {
+            if (pg.id === pageId) {
+              return { section: sec, subsection: sub, page: pg };
+            }
+          }
+        }
+      }
+      return null;
+    }
+
+    function getActivePage() {
+      const ctx = findPageContext(appState.activePageId);
+      if (ctx) return ctx.page;
+      const firstSec = appState.notebook.sections[0];
+      const firstSub = firstSec && firstSec.subsections[0];
+      const firstPg = firstSub && firstSub.pages[0];
+      if (firstPg) {
+        appState.activePageId = firstPg.id;
+        return firstPg;
+      }
+      return null;
+    }
+
+    function getPageFormatSpec(page) {
+      const key = page && page.format === 'a4' ? 'a4' : '16:9';
+      return PAGE_FORMATS[key];
+    }
+
+    function getSlideDimensions(page, slide) {
+      const key = (slide && slide.format) || (page && page.format) || '16:9';
+      return PAGE_FORMATS[key === 'a4' ? 'a4' : '16:9'];
+    }
+
+    function computeSlideTopOffsets(page) {
+      const offsets = [];
+      let y = 0;
+      (page.slides || []).forEach(sl => {
+        offsets.push(y);
+        const dim = getSlideDimensions(page, sl);
+        y += dim.height + SLIDE_GAP;
+      });
+      return offsets;
+    }
+
+    function updateDynamicPrintPageRule(page) {
+      const styleEl = document.getElementById('dynamic-print-page-style');
+      if (!styleEl) return;
+      const spec = getPageFormatSpec(page);
+      styleEl.textContent = `@media print { @page { size: ${spec.width}px ${spec.height}px; margin: 0; } }`;
+    }
+
+    /* -------------------------------------------------------------------------
+       4. UI FEEDBACK (TOASTS, MODALS, OVERFLOW, FOCUS & DOCK)
+       ------------------------------------------------------------------------- */
+    let toastTimer = null;
+    function showToast(msg) {
+      const pill = document.getElementById('toast-pill');
+      if (!pill) return;
+      pill.textContent = msg;
+      pill.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        pill.style.opacity = '0';
+      }, 2200);
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('hidden');
+    }
+
+    function showConfirmDialog(title, message, onConfirm) {
+      const titleEl = document.getElementById('confirm-modal-title');
+      const msgEl = document.getElementById('confirm-modal-message');
+      const okBtn = document.getElementById('confirm-modal-ok');
+      const cancelBtn = document.getElementById('confirm-modal-cancel');
+      if (!titleEl || !msgEl || !okBtn || !cancelBtn) return;
+
+      titleEl.textContent = title;
+      msgEl.textContent = message;
+      openModal('confirm-modal');
+
+      const cleanup = () => {
+        closeModal('confirm-modal');
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+      };
+
+      cancelBtn.onclick = cleanup;
+      okBtn.onclick = () => {
+        cleanup();
+        if (typeof onConfirm === 'function') onConfirm();
+      };
+    }
+
+    function toggleOverflowMenu(e) {
+      if (e) e.stopPropagation();
+      const dd = document.getElementById('overflow-menu-dropdown');
+      if (dd) dd.classList.toggle('hidden');
+    }
+
+    function closeOverflowMenu() {
+      const dd = document.getElementById('overflow-menu-dropdown');
+      if (dd) dd.classList.add('hidden');
+    }
+
+    function toggleSidebar(forceState) {
+      appState.sidebarOpen = typeof forceState === 'boolean' ? forceState : !appState.sidebarOpen;
+      const sidebar = document.getElementById('notebook-sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      if (sidebar) sidebar.classList.toggle('collapsed', !appState.sidebarOpen);
+      if (backdrop) {
+        if (appState.sidebarOpen && isMobileOrTablet()) {
+          backdrop.classList.remove('hidden');
+        } else {
+          backdrop.classList.add('hidden');
+        }
+      }
+      setTimeout(fitActiveSlideToViewport, 250);
+    }
+
+    function setDockMinimized(min) {
+      appState.dockMinimized = !!min;
+      const dock = document.getElementById('bottom-dock');
+      if (dock) dock.classList.toggle('dock-hidden', appState.dockMinimized);
+      updateFocusTogglePillUi();
+    }
+
+    function toggleFocusMode(forceState) {
+      appState.focusMode = typeof forceState === 'boolean' ? forceState : !appState.focusMode;
+      document.body.classList.toggle('focus-mode', appState.focusMode);
+      const restorePill = document.getElementById('focus-restore-pill');
+      if (restorePill) restorePill.classList.toggle('hidden', !appState.focusMode);
+      if (appState.focusMode && isMobileOrTablet() && appState.sidebarOpen) {
+        toggleSidebar(false);
+      }
+      updateFocusTogglePillUi();
+      setTimeout(fitActiveSlideToViewport, 60);
+    }
+
+    function handleFocusOrRestoreDockTap() {
+      if (appState.focusMode) {
+        toggleFocusMode(false);
+      } else if (appState.dockMinimized) {
+        setDockMinimized(false);
+      } else {
+        toggleFocusMode(true);
+      }
+    }
+
+    function updateFocusTogglePillUi() {
+      const btn = document.getElementById('focus-toggle-btn');
+      const iconEl = document.getElementById('focus-toggle-icon');
+      const labelEl = document.getElementById('focus-toggle-label');
+      if (!btn || !iconEl || !labelEl) return;
+
+      if (appState.focusMode) {
+        btn.className = 'no-print min-h-[44px] px-3 py-1.5 rounded-2xl flex items-center justify-center gap-1 text-xs font-bold bg-[#800000] text-white shadow-xl';
+        iconEl.textContent = '⤡';
+        labelEl.textContent = 'Bars';
+      } else if (appState.dockMinimized) {
+        btn.className = 'no-print min-h-[44px] px-3 py-1.5 rounded-2xl flex items-center justify-center gap-1 text-xs font-bold bg-[#800000] text-white shadow-xl';
+        iconEl.textContent = '⌃';
+        labelEl.textContent = 'Tools';
+      } else {
+        btn.className = 'no-print glass-bar min-h-[44px] px-3 py-1.5 rounded-2xl flex items-center justify-center gap-1 text-xs font-bold text-[#800000] border-[#e5b8b8] hover:bg-[#fdf2f2] active:scale-95 shadow-lg';
+        iconEl.textContent = '⤢';
+        labelEl.textContent = 'Focus';
+      }
+    }
+
+    /* -------------------------------------------------------------------------
+       5. ANDROID CHROME VISUALVIEWPORT SAFE-AREA TRACKING
+       ------------------------------------------------------------------------- */
+    function syncVisualViewportInsets() {
+      try {
+        const vv = window.visualViewport;
+        let bottomInset = 0;
+        if (vv) {
+          const occludedBottom = Math.max(0, window.innerHeight - (vv.height + vv.offsetTop));
+          bottomInset = Math.round(occludedBottom);
+        }
+        document.documentElement.style.setProperty('--vvp-bottom-inset', `${bottomInset}px`);
+      } catch (_) {}
+    }
+
+    /* -------------------------------------------------------------------------
+       6. HIERARCHICAL 15-WEEK COURSE SIDEBAR TREE & DOCUMENT MANAGEMENT
+       ------------------------------------------------------------------------- */
+    function renderAll() {
+      renderSidebarTree();
+      updateTopHeaderInfo();
+      renderActivePageSlides();
+    }
+
+    function renderSidebarTree() {
+      const courseInput = document.getElementById('course-title-input');
+      if (courseInput && appState.notebook) {
+        courseInput.value = appState.notebook.courseTitle || 'ENGR 101 — Engineering Mechanics';
+      }
+
+      const treeEl = document.getElementById('notebook-tree');
+      if (!treeEl || !appState.notebook) return;
+      treeEl.innerHTML = '';
+
+      appState.notebook.sections.forEach(sec => {
+        const secWrap = document.createElement('div');
+        secWrap.className = 'rounded-xl border border-stone-200 bg-white overflow-hidden shadow-2xs';
+
+        const secHeader = document.createElement('div');
+        secHeader.className = 'flex items-center justify-between px-2.5 py-2 bg-stone-50 hover:bg-[#fdf2f2]/60 cursor-pointer gap-1 transition';
+        secHeader.style.borderLeft = `4px solid ${sec.color || '#800000'}`;
+
+        const leftSec = document.createElement('div');
+        leftSec.className = 'flex items-center gap-1.5 min-w-0 flex-1';
+        leftSec.onclick = () => {
+          sec.expanded = !sec.expanded;
+          renderSidebarTree();
+        };
+
+        const arrow = document.createElement('span');
+        arrow.className = 'text-[10px] text-[#800000] font-bold w-3 shrink-0';
+        arrow.textContent = sec.expanded ? '▼' : '▶';
+
+        const secTitle = document.createElement('span');
+        secTitle.className = 'font-bold text-xs text-slate-800 truncate';
+        secTitle.textContent = sec.title;
+        secTitle.ondblclick = (e) => {
+          e.stopPropagation();
+          startInlineRename(secTitle, sec.title, (val) => {
+            sec.title = val;
+            saveNotebookToLocalStorage();
+            renderSidebarTree();
+            updateTopHeaderInfo();
+          });
+        };
+
+        leftSec.appendChild(arrow);
+        leftSec.appendChild(secTitle);
+
+        const secActions = document.createElement('div');
+        secActions.className = 'flex items-center gap-0.5 shrink-0';
+        secActions.innerHTML = `
+          <button type="button" onclick="event.stopPropagation(); addSubsectionToSection('${sec.id}')"
+            class="px-1.5 py-0.5 rounded text-[10px] font-bold text-[#800000] hover:bg-[#fdf2f2]" title="Add Subsection">+Sub</button>
+          <button type="button" onclick="event.stopPropagation(); confirmDeleteSection('${sec.id}')"
+            class="px-1 py-0.5 rounded text-[11px] text-stone-400 hover:text-[#800000] hover:bg-[#fdf2f2]" title="Delete Section">✕</button>
+        `;
+
+        secHeader.appendChild(leftSec);
+        secHeader.appendChild(secActions);
+        secWrap.appendChild(secHeader);
+
+        if (sec.expanded) {
+          const bodyEl = document.createElement('div');
+          bodyEl.className = 'p-2 space-y-2 bg-white';
+
+          sec.subsections.forEach(sub => {
+            const subWrap = document.createElement('div');
+            subWrap.className = 'space-y-1';
+
+            const subHeader = document.createElement('div');
+            subHeader.className = 'flex items-center justify-between px-1.5 py-1 rounded-lg bg-stone-50 text-[11px] font-semibold text-stone-600';
+
+            const subLeft = document.createElement('div');
+            subLeft.className = 'flex items-center gap-1 min-w-0 flex-1 cursor-pointer';
+            subLeft.onclick = () => {
+              sub.expanded = !sub.expanded;
+              renderSidebarTree();
+            };
+            subLeft.innerHTML = `<span class="text-[9px] text-stone-400">${sub.expanded ? '▾' : '▸'}</span>`;
+
+            const subTitleSpan = document.createElement('span');
+            subTitleSpan.className = 'truncate';
+            subTitleSpan.textContent = sub.title;
+            subTitleSpan.ondblclick = (e) => {
+              e.stopPropagation();
+              startInlineRename(subTitleSpan, sub.title, (val) => {
+                sub.title = val;
+                saveNotebookToLocalStorage();
+                renderSidebarTree();
+                updateTopHeaderInfo();
+              });
+            };
+            subLeft.appendChild(subTitleSpan);
+
+            const subActions = document.createElement('div');
+            subActions.className = 'flex items-center gap-0.5 shrink-0';
+            subActions.innerHTML = `
+              <button type="button" onclick="event.stopPropagation(); addNewPageToSubsection('${sec.id}', '${sub.id}')"
+                class="px-1.5 py-0.5 rounded text-[10px] font-bold text-[#800000] hover:bg-[#fdf2f2]" title="Add Document">+Doc</button>
+              <button type="button" onclick="event.stopPropagation(); confirmDeleteSubsection('${sec.id}', '${sub.id}')"
+                class="px-1 py-0.5 rounded text-[10px] text-stone-400 hover:text-[#800000] hover:bg-[#fdf2f2]" title="Delete Subsection">✕</button>
+            `;
+
+            subHeader.appendChild(subLeft);
+            subHeader.appendChild(subActions);
+            subWrap.appendChild(subHeader);
+
+            if (sub.expanded) {
+              const pagesList = document.createElement('div');
+              pagesList.className = 'pl-2 space-y-1';
+
+              sub.pages.forEach(pg => {
+                const isActive = pg.id === appState.activePageId;
+                const row = document.createElement('div');
+                row.className = `flex items-center justify-between px-2 py-1.5 rounded-lg text-xs cursor-pointer transition gap-1 ${
+                  isActive
+                    ? 'bg-[#fdf2f2] text-[#800000] font-bold border-l-[3px] border-[#800000] shadow-2xs'
+                    : 'text-slate-700 hover:bg-stone-100'
+                }`;
+                row.onclick = () => selectPage(pg.id);
+
+                const leftPg = document.createElement('div');
+                leftPg.className = 'flex items-center gap-1.5 min-w-0 flex-1';
+
+                const dot = document.createElement('span');
+                dot.className = `w-2 h-2 rounded-full shrink-0 ${
+                  pg.published
+                    ? (isActive ? 'bg-[#800000]' : 'bg-emerald-600')
+                    : 'bg-amber-400'
+                }`;
+
+                const pgTitle = document.createElement('span');
+                pgTitle.className = 'truncate';
+                pgTitle.textContent = pg.title;
+
+                leftPg.appendChild(dot);
+                leftPg.appendChild(pgTitle);
+
+                const pgActions = document.createElement('div');
+                pgActions.className = 'flex items-center gap-0.5 shrink-0';
+                const btnTone = isActive
+                  ? 'text-[#800000]/75 hover:text-[#800000] hover:bg-[#800000]/10'
+                  : 'text-stone-400 hover:text-slate-700 hover:bg-stone-200';
+                pgActions.innerHTML = `
+                  <button type="button" onclick="event.stopPropagation(); promptRenamePage('${pg.id}')"
+                    class="px-1 py-0.5 rounded text-[11px] ${btnTone}" title="Rename Page">✎</button>
+                  <button type="button" onclick="event.stopPropagation(); duplicatePage('${pg.id}')"
+                    class="px-1 py-0.5 rounded text-[11px] ${btnTone}" title="Duplicate Page">⧉</button>
+                  <button type="button" onclick="event.stopPropagation(); confirmDeletePage('${pg.id}')"
+                    class="px-1 py-0.5 rounded text-[11px] ${btnTone}" title="Delete Page">✕</button>
+                `;
+
+                row.appendChild(leftPg);
+                row.appendChild(pgActions);
+                pagesList.appendChild(row);
+              });
+
+              subWrap.appendChild(pagesList);
+            }
+
+            bodyEl.appendChild(subWrap);
+          });
+
+          secWrap.appendChild(bodyEl);
+        }
+
+        treeEl.appendChild(secWrap);
+      });
+    }
+
+    function startInlineRename(targetSpan, currentValue, onCommit) {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = currentValue;
+      input.className = 'w-full px-1.5 py-0.5 rounded bg-white text-slate-900 border border-[#800000] text-xs font-semibold focus:outline-none';
+      input.onclick = e => e.stopPropagation();
+      const finish = () => {
+        const nextVal = input.value.trim();
+        if (nextVal && nextVal !== currentValue) onCommit(nextVal);
+        else renderSidebarTree();
+      };
+      input.onblur = finish;
+      input.onkeydown = e => {
+        if (e.key === 'Enter') input.blur();
+        if (e.key === 'Escape') renderSidebarTree();
+      };
+      targetSpan.replaceWith(input);
+      input.focus();
+      input.select();
+    }
+
+    function updateTopHeaderInfo() {
+      const ctx = findPageContext(appState.activePageId);
+      const pg = ctx ? ctx.page : getActivePage();
+      if (!pg) return;
+
+      const bc = document.getElementById('active-page-breadcrumb');
+      const titleInput = document.getElementById('active-page-title-input');
+      if (bc && ctx) {
+        bc.textContent = `${ctx.section.title} / ${ctx.subsection.title} /`;
+      }
+      if (titleInput && document.activeElement !== titleInput) {
+        titleInput.value = pg.title;
+      }
+
+      const spec = getPageFormatSpec(pg);
+      const fmtIcon = document.getElementById('page-format-icon');
+      const fmtLabel = document.getElementById('page-format-label');
+      const fmtBtn = document.getElementById('btn-page-format-toggle');
+      const ovFmtLabel = document.getElementById('overflow-format-label');
+      const pubBadge = document.getElementById('overflow-publish-badge');
+      const gridLabel = document.getElementById('overflow-grid-label');
+
+      if (fmtIcon) fmtIcon.textContent = spec.icon;
+      if (fmtLabel) fmtLabel.textContent = spec.label;
+      if (ovFmtLabel) ovFmtLabel.textContent = spec.fullLabel;
+      if (fmtBtn) {
+        fmtBtn.className = spec.key === 'a4'
+          ? 'h-8 flex items-center gap-1 px-2 rounded-lg text-[11px] font-bold bg-[#fdf2f2] hover:bg-[#f9e1e1] text-[#800000] border border-[#e5b8b8] transition'
+          : 'h-8 flex items-center gap-1 px-2 rounded-lg text-[11px] font-semibold bg-stone-100 hover:bg-stone-200 text-slate-800 border border-stone-200 transition';
+      }
+      if (pubBadge) {
+        pubBadge.textContent = pg.published ? 'Published' : 'Draft';
+        pubBadge.className = pg.published
+          ? 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800'
+          : 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800';
+      }
+      if (gridLabel && pg.slides && pg.slides[0]) {
+        const g = pg.slides[0].grid || 'dots';
+        gridLabel.textContent = g.charAt(0).toUpperCase() + g.slice(1);
+      }
+      updateDynamicPrintPageRule(pg);
+    }
+
+    function selectPage(pageId) {
+      clearLassoSelection();
+      appState.selectedCardId = null;
+      appState.activePageId = pageId;
+      renderAll();
+      fitActiveSlideToViewport();
+      if (isMobileOrTablet() && appState.sidebarOpen) {
+        toggleSidebar(false);
+      }
+    }
+
+    function updateCourseTitle(newTitle) {
+      const trimmed = newTitle.trim();
+      if (!trimmed || !appState.notebook) return;
+      appState.notebook.courseTitle = trimmed;
+      saveNotebookToLocalStorage();
+      showToast('Course title updated');
+    }
+
+    function renameActivePage(newTitle) {
+      const pg = getActivePage();
+      const trimmed = newTitle.trim();
+      if (!pg || !trimmed) return;
+      pg.title = trimmed;
+      pg.updatedAt = Date.now();
+      saveNotebookToLocalStorage();
+      renderSidebarTree();
+      renderActivePageSlides();
+      showToast(`Renamed to "${trimmed}"`);
+    }
+
+    function focusActiveTitleInput() {
+      const input = document.getElementById('active-page-title-input');
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }
+
+    function promptRenamePage(pageId) {
+      const ctx = findPageContext(pageId);
+      if (!ctx) return;
+      selectPage(pageId);
+      focusActiveTitleInput();
+    }
+
+    function addSection() {
+      const nextNum = appState.notebook.sections.length;
+      const newSec = {
+        id: 'sec-' + Date.now(),
+        title: `Week ${nextNum}`,
+        color: SECTION_COLORS[nextNum % SECTION_COLORS.length],
+        expanded: true,
+        subsections: [
+          {
+            id: 'sub-lec-' + Date.now(),
+            title: 'Lectures',
+            expanded: true,
+            pages: [createBlankPage('pg-' + Date.now(), 'Lecture 1', true, '16:9')]
+          },
+          {
+            id: 'sub-asgn-' + (Date.now() + 1),
+            title: 'Assignments',
+            expanded: true,
+            pages: [createBlankPage('pg-' + (Date.now() + 1), `Week ${nextNum} Assignment`, true, 'a4')]
+          }
+        ]
+      };
+      appState.notebook.sections.push(newSec);
+      saveNotebookToLocalStorage();
+      renderSidebarTree();
+      showToast(`Added ${newSec.title}`);
+    }
+
+    function addSubsectionToSection(sectionId) {
+      const sec = appState.notebook.sections.find(s => s.id === sectionId);
+      if (!sec) return;
+      sec.expanded = true;
+      const newSub = {
+        id: 'sub-' + Date.now(),
+        title: 'Recitation / Lab',
+        expanded: true,
+        pages: [createBlankPage('pg-' + Date.now(), 'Lab Notes', true, '16:9')]
+      };
+      sec.subsections.push(newSub);
+      saveNotebookToLocalStorage();
+      renderSidebarTree();
+      showToast('Added subsection');
+    }
+
+    function addNewPageToSubsection(sectionId, subsectionId) {
+      const sec = appState.notebook.sections.find(s => s.id === sectionId);
+      if (!sec) return;
+      const sub = sec.subsections.find(sb => sb.id === subsectionId);
+      if (!sub) return;
+      sec.expanded = true;
+      sub.expanded = true;
+      const isAssignment = /assign|hw|homework|exam|quiz/i.test(sub.title);
+      const fmt = isAssignment ? 'a4' : '16:9';
+      const newPg = createBlankPage('pg-' + Date.now(), isAssignment ? `Assignment ${sub.pages.length + 1}` : `Lecture ${sub.pages.length + 1}`, true, fmt);
+      sub.pages.push(newPg);
+      saveNotebookToLocalStorage();
+      selectPage(newPg.id);
+      showToast(`Created ${newPg.title} (${fmt.toUpperCase()})`);
+    }
+
+    function addNewPageInCurrentSubsection() {
+      const ctx = findPageContext(appState.activePageId);
+      if (!ctx) return;
+      addNewPageToSubsection(ctx.section.id, ctx.subsection.id);
+    }
+
+    function duplicatePage(pageId) {
+      const ctx = findPageContext(pageId);
+      if (!ctx) return;
+      const copy = JSON.parse(JSON.stringify(ctx.page));
+      copy.id = 'pg-' + Date.now();
+      copy.title = `${ctx.page.title} (Copy)`;
+      copy.updatedAt = Date.now();
+      copy.slides.forEach((sl, idx) => {
+        sl.id = `${copy.id}-s${idx + 1}`;
+      });
+      ctx.subsection.pages.push(copy);
+      saveNotebookToLocalStorage();
+      selectPage(copy.id);
+      showToast('Duplicated document');
+    }
+
+    function confirmDeleteSection(sectionId) {
+      if (appState.notebook.sections.length <= 1) {
+        showToast('Cannot delete the last section');
+        return;
+      }
+      showConfirmDialog('Delete Section', 'Delete this week/section and all its documents?', () => {
+        appState.notebook.sections = appState.notebook.sections.filter(s => s.id !== sectionId);
+        saveNotebookToLocalStorage();
+        getActivePage();
+        renderAll();
+        fitActiveSlideToViewport();
+      });
+    }
+
+    function confirmDeleteSubsection(sectionId, subId) {
+      const sec = appState.notebook.sections.find(s => s.id === sectionId);
+      if (!sec || sec.subsections.length <= 1) {
+        showToast('Each section must keep at least one subsection');
+        return;
+      }
+      showConfirmDialog('Delete Subsection', 'Delete this subsection and its documents?', () => {
+        sec.subsections = sec.subsections.filter(sb => sb.id !== subId);
+        saveNotebookToLocalStorage();
+        getActivePage();
+        renderAll();
+        fitActiveSlideToViewport();
+      });
+    }
+
+    function confirmDeletePage(pageId) {
+      const ctx = findPageContext(pageId);
+      if (!ctx) return;
+      if (ctx.subsection.pages.length <= 1) {
+        showToast('Cannot delete the last document in a subsection');
+        return;
+      }
+      showConfirmDialog('Delete Document', `Delete "${ctx.page.title}" permanently?`, () => {
+        ctx.subsection.pages = ctx.subsection.pages.filter(p => p.id !== pageId);
+        saveNotebookToLocalStorage();
+        getActivePage();
+        renderAll();
+        fitActiveSlideToViewport();
+      });
+    }
+
+    function toggleAllSectionsExpanded() {
+      const anyCollapsed = appState.notebook.sections.some(s => !s.expanded);
+      appState.notebook.sections.forEach(s => { s.expanded = anyCollapsed; });
+      renderSidebarTree();
+    }
+
+    function toggleActivePagePublished() {
+      const pg = getActivePage();
+      if (!pg) return;
+      pg.published = !pg.published;
+      saveNotebookToLocalStorage();
+      renderSidebarTree();
+      updateTopHeaderInfo();
+      showToast(pg.published ? 'Marked as Published' : 'Marked as Draft');
+    }
+
+    function toggleActivePageFormat() {
+      const pg = getActivePage();
+      if (!pg) return;
+      const nextFormat = pg.format === 'a4' ? '16:9' : 'a4';
+      pg.format = nextFormat;
+      pg.slides.forEach(sl => { sl.format = nextFormat; });
+      pg.updatedAt = Date.now();
+      saveNotebookToLocalStorage();
+      updateTopHeaderInfo();
+      renderActivePageSlides();
+      fitActiveSlideToViewport();
+      showToast(`Format switched to ${PAGE_FORMATS[nextFormat].fullLabel}`);
+    }
+
+    function cycleGridStyle() {
+      const pg = getActivePage();
+      if (!pg) return;
+      const order = ['dots', 'lines', 'ruled', 'none'];
+      const curr = (pg.slides[0] && pg.slides[0].grid) || 'dots';
+      const next = order[(order.indexOf(curr) + 1) % order.length];
+      pg.slides.forEach(sl => { sl.grid = next; });
+      saveNotebookToLocalStorage();
+      updateTopHeaderInfo();
+      renderActivePageSlides();
+      showToast(`Page Grid: ${next}`);
+    }
+
+    function addSlidePage() {
+      const pg = getActivePage();
+      if (!pg) return;
+      const newSlide = createBlankSlide(`${pg.id}-s${pg.slides.length + 1}`, pg.format || '16:9');
+      if (pg.slides[0]) newSlide.grid = pg.slides[0].grid || 'dots';
+      pg.slides.push(newSlide);
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+      showToast(`Added Page ${pg.slides.length}`);
+    }
+
+    /* -------------------------------------------------------------------------
+       7. VIEWPORT TRANSFORM & FIT-TO-SCREEN
+       ------------------------------------------------------------------------- */
+    function applyViewportTransform() {
+      const world = document.getElementById('world');
+      if (!world) return;
+      world.style.transform = `translate(${appState.viewport.x}px, ${appState.viewport.y}px) scale(${appState.viewport.zoom})`;
+      const pct = `${Math.round(appState.viewport.zoom * 100)}%`;
+      const zBtn = document.getElementById('zoom-level-btn');
+      const fzLabel = document.getElementById('focus-zoom-label');
+      if (zBtn) zBtn.textContent = pct;
+      if (fzLabel) fzLabel.textContent = pct;
+    }
+
+    function fitActiveSlideToViewport() {
+      const vp = document.getElementById('viewport');
+      const pg = getActivePage();
+      if (!vp || !pg || !pg.slides || pg.slides.length === 0) return;
+
+      const idx = appState.presentation.active ? appState.presentation.slideIndex : 0;
+      const slide = pg.slides[idx] || pg.slides[0];
+      const dim = getSlideDimensions(pg, slide);
+      const offsets = computeSlideTopOffsets(pg);
+      const slideTop = offsets[idx] || 0;
+
+      const rect = vp.getBoundingClientRect();
+      const padX = appState.presentation.active ? 24 : (isMobileOrTablet() ? 20 : 48);
+      const padTop = appState.presentation.active ? 20 : 20;
+      const padBottom = appState.presentation.active ? 76 : (appState.focusMode ? 24 : 74);
+
+      const availW = Math.max(240, rect.width - padX);
+      const availH = Math.max(200, rect.height - padTop - padBottom);
+      const scale = Math.min(availW / dim.width, availH / dim.height, 1.45);
+
+      appState.viewport.zoom = Math.max(0.2, scale);
+      appState.viewport.x = (rect.width - dim.width * appState.viewport.zoom) / 2;
+      appState.viewport.y = padTop + (availH - dim.height * appState.viewport.zoom) / 2 - slideTop * appState.viewport.zoom;
+      applyViewportTransform();
+    }
+
+    /* -------------------------------------------------------------------------
+       8. FULL-SCREEN LECTURE PRESENTATION MODE
+       ------------------------------------------------------------------------- */
+    function enterPresentationMode() {
+      const pg = getActivePage();
+      if (!pg || !pg.slides || pg.slides.length === 0) return;
+
+      clearLassoSelection();
+      appState.selectedCardId = null;
+      appState.presentation.active = true;
+      appState.presentation.slideIndex = 0;
+
+      document.body.classList.add('presentation-mode');
+      const hud = document.getElementById('presentation-hud');
+      if (hud) hud.classList.remove('hidden');
+
+      setPresentationPointerTool('laser');
+      updatePresentationHud();
+      fitActiveSlideToViewport();
+      bumpPresentationHudActivity();
+      showToast('Presentation View — Swipe or use Arrows to advance');
+    }
+
+    function exitPresentationMode() {
+      appState.presentation.active = false;
+      document.body.classList.remove('presentation-mode');
+      const hud = document.getElementById('presentation-hud');
+      const laserDot = document.getElementById('laser-pointer-dot');
+      if (hud) hud.classList.add('hidden');
+      if (laserDot) laserDot.style.display = 'none';
+      clearTimeout(appState.presentation.hudTimer);
+      setTool('pen');
+      fitActiveSlideToViewport();
+    }
+
+    function stepPresentationSlide(delta) {
+      const pg = getActivePage();
+      if (!pg || !pg.slides) return;
+      const nextIdx = Math.max(0, Math.min(pg.slides.length - 1, appState.presentation.slideIndex + delta));
+      if (nextIdx === appState.presentation.slideIndex) {
+        showToast(delta > 0 ? 'End of presentation' : 'First slide');
+        return;
+      }
+      appState.presentation.slideIndex = nextIdx;
+      updatePresentationHud();
+      animatePresentationSlideToIndex(nextIdx);
+      bumpPresentationHudActivity();
+    }
+
+    function animatePresentationSlideToIndex(idx) {
+      const vp = document.getElementById('viewport');
+      const pg = getActivePage();
+      if (!vp || !pg) return;
+      const slide = pg.slides[idx] || pg.slides[0];
+      const dim = getSlideDimensions(pg, slide);
+      const offsets = computeSlideTopOffsets(pg);
+      const slideTop = offsets[idx] || 0;
+
+      const rect = vp.getBoundingClientRect();
+      const availW = Math.max(240, rect.width - 24);
+      const availH = Math.max(200, rect.height - 96);
+      const targetZoom = Math.max(0.2, Math.min(availW / dim.width, availH / dim.height, 1.45));
+      const targetX = (rect.width - dim.width * targetZoom) / 2;
+      const targetY = 20 + (availH - dim.height * targetZoom) / 2 - slideTop * targetZoom;
+
+      const startX = appState.viewport.x;
+      const startY = appState.viewport.y;
+      const startZoom = appState.viewport.zoom;
+      const startTime = performance.now();
+      const duration = 240;
+
+      function tick(now) {
+        const t = Math.min(1, (now - startTime) / duration);
+        const ease = 1 - Math.pow(1 - t, 3);
+        appState.viewport.x = startX + (targetX - startX) * ease;
+        appState.viewport.y = startY + (targetY - startY) * ease;
+        appState.viewport.zoom = startZoom + (targetZoom - startZoom) * ease;
+        applyViewportTransform();
+        if (t < 1) requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+
+    function addSlidePageDuringPresentation() {
+      const pg = getActivePage();
+      if (!pg) return;
+      const insertAt = appState.presentation.slideIndex + 1;
+      const newSlide = createBlankSlide(`${pg.id}-s${Date.now()}`, pg.format || '16:9');
+      if (pg.slides[0]) newSlide.grid = pg.slides[0].grid || 'dots';
+      pg.slides.splice(insertAt, 0, newSlide);
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+      appState.presentation.slideIndex = insertAt;
+      updatePresentationHud();
+      animatePresentationSlideToIndex(insertAt);
+      showToast(`Inserted Slide ${insertAt + 1}`);
+    }
+
+    function updatePresentationHud() {
+      const pg = getActivePage();
+      if (!pg) return;
+      const counter = document.getElementById('present-slide-counter');
+      const sub = document.getElementById('present-doc-subtitle');
+      if (counter) counter.textContent = `Slide ${appState.presentation.slideIndex + 1} / ${pg.slides.length}`;
+      if (sub) sub.textContent = pg.title;
+    }
+
+    function setPresentationPointerTool(mode) {
+      appState.presentation.pointerTool = mode;
+      const laserBtn = document.getElementById('present-laser-btn');
+      const inkBtn = document.getElementById('present-ink-btn');
+      const laserDot = document.getElementById('laser-pointer-dot');
+
+      if (mode === 'laser') {
+        if (laserBtn) laserBtn.className = 'min-h-[38px] px-2.5 rounded-xl bg-red-600 text-white font-semibold flex items-center gap-1 transition';
+        if (inkBtn) inkBtn.className = 'min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold flex items-center gap-1 transition';
+        setTool('select');
+      } else {
+        if (inkBtn) inkBtn.className = 'min-h-[38px] px-2.5 rounded-xl bg-[#800000] text-white font-semibold flex items-center gap-1 transition';
+        if (laserBtn) laserBtn.className = 'min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold flex items-center gap-1 transition';
+        if (laserDot) laserDot.style.display = 'none';
+        setTool('pen');
+      }
+      bumpPresentationHudActivity();
+    }
+
+    function bumpPresentationHudActivity() {
+      const hud = document.getElementById('presentation-hud');
+      if (!hud || !appState.presentation.active) return;
+      hud.classList.remove('hud-dimmed');
+      clearTimeout(appState.presentation.hudTimer);
+      appState.presentation.hudTimer = setTimeout(() => {
+        if (appState.presentation.active) hud.classList.add('hud-dimmed');
+      }, 2800);
+    }
+
+    /* -------------------------------------------------------------------------
+       9. ROLE, S-PEN PALM REJECTION & TOOL SWITCHING
+       ------------------------------------------------------------------------- */
+    function setAppRole(role) {
+      if (!ENABLE_STUDENT_VIEW && role === 'student') {
+        role = 'instructor';
+      }
+      if (appState.role === role) return;
+      saveNotebookToLocalStorage();
+      appState.role = role;
+      appState.currentMode = role;
+
+      const saved = loadNotebookFromLocalStorage(role, appState.notebook.courseId);
+      if (saved) appState.notebook = saved;
+
+      const btnInstr = document.getElementById('role-btn-instructor');
+      const btnStud = document.getElementById('role-btn-student');
+      const indicator = document.getElementById('sidebar-role-indicator');
+
+      if (role === 'instructor') {
+        if (btnInstr) btnInstr.className = 'h-7 px-2 rounded-md transition bg-[#800000] text-white shadow-2xs';
+        if (btnStud) btnStud.className = 'h-7 px-2 rounded-md transition text-slate-600 hover:text-slate-900';
+        if (indicator) indicator.innerHTML = `<span class="w-2 h-2 rounded-full bg-[#800000]"></span> Instructor Workspace`;
+      } else {
+        if (btnStud) btnStud.className = 'h-7 px-2 rounded-md transition bg-emerald-600 text-white shadow-2xs';
+        if (btnInstr) btnInstr.className = 'h-7 px-2 rounded-md transition text-slate-600 hover:text-slate-900';
+        if (indicator) indicator.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-600"></span> Student Mode`;
+      }
+
+      clearLassoSelection();
+      renderAll();
+      showToast(role === 'instructor' ? 'Switched to Instructor Workspace' : 'Switched to Student Mode');
+    }
+
+    function togglePenOnlyMode() {
+      appState.penOnly = !appState.penOnly;
+      const btn = document.getElementById('btn-pen-only-toggle');
+      if (!btn) return;
+      if (appState.penOnly) {
+        btn.className = 'h-8 flex items-center gap-1 px-2 rounded-lg text-[11px] font-semibold transition bg-emerald-700 text-white shadow-2xs';
+        btn.innerHTML = `<span>✒ Stylus</span>`;
+        showToast('Active Stylus Only (Surface Pen / S Pen): Fingers pan & zoom safely');
+      } else {
+        btn.className = 'h-8 flex items-center gap-1 px-2 rounded-lg text-[11px] font-semibold transition bg-amber-600 text-white shadow-2xs';
+        btn.innerHTML = `<span>✍ Stylus+Touch</span>`;
+        showToast('Touch, Mouse & Active Stylus drawing enabled');
+      }
+    }
+
+    function setTool(tool) {
+      appState.tool = tool;
+      const vp = document.getElementById('viewport');
+      if (vp) {
+        vp.classList.remove('tool-select', 'tool-lasso', 'tool-pen', 'tool-highlighter', 'tool-eraser');
+        vp.classList.add(`tool-${tool}`);
+      }
+      document.body.classList.toggle('mode-select', tool === 'select');
+
+      if (tool !== 'lasso') {
+        clearLassoSelection();
+      }
+
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.classList.remove('bg-[#800000]', 'text-white', 'shadow-xs');
+        btn.classList.add('text-slate-700', 'hover:bg-slate-100');
+      });
+
+      const activeBtn = document.getElementById(`tool-${tool}`);
+      if (activeBtn) {
+        activeBtn.classList.remove('text-slate-700', 'hover:bg-slate-100');
+        activeBtn.classList.add('bg-[#800000]', 'text-white', 'shadow-xs');
+      }
+
+      const ring = document.getElementById('eraser-cursor-ring');
+      if (ring && tool !== 'eraser') ring.style.display = 'none';
+    }
+
+    function setInkColor(color) {
+      appState.inkColor = color;
+      document.querySelectorAll('.color-swatch').forEach(sw => {
+        const match = sw.dataset.color === color;
+        sw.classList.toggle('ring-2', match);
+        sw.classList.toggle('ring-offset-1', match);
+        sw.classList.toggle('ring-[#800000]', match);
+      });
+      if (appState.tool === 'select' || appState.tool === 'eraser' || appState.tool === 'lasso') {
+        setTool('pen');
+      }
+    }
+
+    function setInkSize(val) {
+      appState.inkSize = Math.max(1, Math.min(24, Number(val) || 4));
+    }
+
+    /* -------------------------------------------------------------------------
+       10. RENDERING SLIDES, VECTOR INK & CARDS (INCLUDING FULL-FILL IFRAMES)
+       ------------------------------------------------------------------------- */
+    function cleanupIframeObservers() {
+      iframeResizeObservers.forEach(obs => {
+        try { obs.disconnect(); } catch (_) {}
+      });
+      iframeResizeObservers.clear();
+    }
+
+    function renderActivePageSlides() {
+      cleanupIframeObservers();
+      const world = document.getElementById('world');
+      const pg = getActivePage();
+      if (!world || !pg) return;
+
+      world.innerHTML = '';
+      const offsets = computeSlideTopOffsets(pg);
+
+      pg.slides.forEach((slide, idx) => {
+        const dim = getSlideDimensions(pg, slide);
+        const slideEl = document.createElement('section');
+        slideEl.className = `slide-page grid-${slide.grid || 'dots'}`;
+        slideEl.dataset.slideId = slide.id;
+        slideEl.dataset.slideIndex = String(idx);
+        slideEl.style.top = `${offsets[idx]}px`;
+        slideEl.style.width = `${dim.width}px`;
+        slideEl.style.height = `${dim.height}px`;
+
+        // Slide Header Strip
+        const headerStrip = document.createElement('div');
+        headerStrip.className = 'slide-header-strip no-print';
+        headerStrip.innerHTML = `
+          <span class="font-semibold text-slate-600 truncate">${pg.title} — Page ${idx + 1} of ${pg.slides.length}</span>
+          <span class="font-mono text-[10px] text-slate-400">${dim.fullLabel} (${dim.width}×${dim.height})</span>
+        `;
+        slideEl.appendChild(headerStrip);
+
+        // Cards Container
+        const cardsContainer = document.createElement('div');
+        cardsContainer.className = 'absolute inset-0 z-10';
+        (slide.cards || []).forEach(card => {
+          cardsContainer.appendChild(createCardElement(slide, card));
+        });
+        slideEl.appendChild(cardsContainer);
+
+        // SVG Vector Ink Layer
+        const inkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        inkSvg.setAttribute('class', 'ink-svg-layer');
+        inkSvg.setAttribute('viewBox', `0 0 ${dim.width} ${dim.height}`);
+        inkSvg.dataset.slideId = slide.id;
+        (slide.strokes || []).forEach(st => {
+          inkSvg.appendChild(createStrokeSvgElement(st));
+        });
+        slideEl.appendChild(inkSvg);
+
+        // Lasso Overlay Layer
+        const lassoLayer = document.createElement('div');
+        lassoLayer.className = 'lasso-overlay-layer';
+        lassoLayer.dataset.slideId = slide.id;
+        slideEl.appendChild(lassoLayer);
+
+        world.appendChild(slideEl);
+      });
+
+      renderLassoOverlay();
+      if (window.MathJax && MathJax.typesetPromise) {
+        MathJax.typesetPromise([world]).catch(() => {});
+      }
+    }
+
+    function buildSmoothSvgPathData(points) {
+      if (!points || points.length === 0) return '';
+      if (points.length === 1) {
+        const p = points[0];
+        return `M ${p.x.toFixed(1)} ${p.y.toFixed(1)} L ${(p.x + 0.1).toFixed(1)} ${p.y.toFixed(1)}`;
+      }
+      let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+      for (let i = 1; i < points.length - 1; i++) {
+        const xc = (points[i].x + points[i + 1].x) / 2;
+        const yc = (points[i].y + points[i + 1].y) / 2;
+        d += ` Q ${points[i].x.toFixed(1)} ${points[i].y.toFixed(1)} ${xc.toFixed(1)} ${yc.toFixed(1)}`;
+      }
+      const last = points[points.length - 1];
+      d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+      return d;
+    }
+
+    function createStrokeSvgElement(stroke) {
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.dataset.strokeId = stroke.id;
+      path.setAttribute('d', buildSmoothSvgPathData(stroke.points));
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', stroke.color || '#0f172a');
+      path.setAttribute('stroke-width', String(stroke.size || 4));
+      path.setAttribute('stroke-linecap', 'round');
+      path.setAttribute('stroke-linejoin', 'round');
+      if (stroke.isHighlighter) {
+        path.setAttribute('stroke-opacity', '0.34');
+      }
+      if (appState.lasso.selectedStrokeIds.has(stroke.id)) {
+        path.setAttribute('filter', 'drop-shadow(0 0 4px rgba(128, 0, 0, 0.75))');
+      }
+      return path;
+    }
+
+    function applyFullFillIframeScale(bodyEl, iframeEl, virtualWidth) {
+      const rect = bodyEl.getBoundingClientRect();
+      const bodyW = Math.max(120, rect.width || bodyEl.clientWidth || 640);
+      const bodyH = Math.max(100, rect.height || bodyEl.clientHeight || 420);
+      const vw = Math.max(640, Number(virtualWidth) || 1280);
+      const scale = bodyW / vw;
+      const vh = bodyH / scale;
+
+      iframeEl.style.width = `${vw}px`;
+      iframeEl.style.height = `${vh}px`;
+      iframeEl.style.transformOrigin = '0 0';
+      iframeEl.style.transform = `scale(${scale})`;
+    }
+
+    function createCardElement(slide, card) {
+      const el = document.createElement('div');
+      el.className = 'canvas-card';
+      if (appState.selectedCardId === card.id) el.classList.add('selected');
+      if (appState.lasso.selectedCardIds.has(card.id)) el.classList.add('lasso-selected');
+
+      const isImageCard = card.type === 'image';
+      el.dataset.cardId = card.id;
+      el.dataset.cardType = card.type;
+      el.style.left = `${card.x}px`;
+      el.style.top = `${card.y}px`;
+      el.style.width = `${card.w}px`;
+      if (!isImageCard && card.h) {
+        el.style.height = `${card.h}px`;
+      }
+
+      if (isImageCard) {
+        // Seamless pasted/dropped image: zero title bar, zero border box, draggable image body + hover/selected handles
+        const delFab = document.createElement('button');
+        delFab.type = 'button';
+        delFab.className = 'image-delete-fab no-print';
+        delFab.textContent = '✕';
+        delFab.title = 'Remove Image';
+        delFab.onpointerdown = (e) => e.stopPropagation();
+        delFab.onclick = (e) => {
+          e.stopPropagation();
+          slide.cards = slide.cards.filter(c => c.id !== card.id);
+          saveNotebookToLocalStorage();
+          renderActivePageSlides();
+        };
+        el.appendChild(delFab);
+
+        const body = document.createElement('div');
+        body.className = 'w-full h-full relative';
+
+        const img = document.createElement('img');
+        img.src = card.src;
+        img.alt = card.title || 'Slide figure';
+        img.className = 'w-full h-auto block select-none rounded-[4px]';
+        img.draggable = false;
+
+        img.addEventListener('pointerdown', (e) => {
+          if (appState.tool === 'select' || appState.selectedCardId === card.id) {
+            appState.selectedCardId = card.id;
+            startCardDrag(e, slide, card);
+          } else if (e.pointerType === 'mouse' && e.button === 0 && !appState.penOnly) {
+            appState.selectedCardId = card.id;
+            document.querySelectorAll('.canvas-card').forEach(c => {
+              c.classList.toggle('selected', c.dataset.cardId === card.id);
+            });
+          }
+        });
+
+        body.appendChild(img);
+        el.appendChild(body);
+      } else {
+        // Standard Header Bar for Markdown, Code Block, SVG Figure, and Iframe Cards
+        const header = document.createElement('div');
+        header.className = 'card-controls no-print flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-stone-50 border-b border-stone-200 rounded-t-[10px] cursor-move text-[11px] font-semibold text-slate-600 select-none shrink-0';
+
+        const iconMap = {
+          markdown: 'M↓',
+          iframe: '🌐',
+          'svg-figure': '⬡',
+          code: '</>'
+        };
+
+        const titleWrap = document.createElement('div');
+        titleWrap.className = 'truncate flex items-center gap-1.5 min-w-0 flex-1 text-[11px] font-bold text-slate-700';
+
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'text-[#800000] font-mono shrink-0';
+        iconSpan.textContent = iconMap[card.type] || '•';
+        titleWrap.appendChild(iconSpan);
+
+        if (card.type === 'code') {
+          const titleInput = document.createElement('input');
+          titleInput.type = 'text';
+          titleInput.value = card.title || 'Code Block';
+          titleInput.placeholder = 'Code Block';
+          titleInput.title = 'Click to edit code block title';
+          titleInput.className = 'min-w-0 flex-1 bg-transparent hover:bg-white focus:bg-white text-slate-800 font-semibold text-[11px] px-1.5 py-0.5 rounded border border-transparent hover:border-stone-300 focus:border-[#800000] focus:outline-none truncate transition';
+          titleInput.onpointerdown = (e) => e.stopPropagation();
+          titleInput.onchange = (e) => {
+            const nextTitle = e.target.value.trim() || 'Code Block';
+            card.title = nextTitle;
+            e.target.value = nextTitle;
+            saveNotebookToLocalStorage();
+          };
+          titleInput.onkeydown = (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              titleInput.blur();
+            }
+          };
+          titleWrap.appendChild(titleInput);
+        } else {
+          const titleSpan = document.createElement('span');
+          titleSpan.className = 'truncate';
+          titleSpan.textContent = card.title || card.type;
+          titleWrap.appendChild(titleSpan);
+        }
+
+        const actions = document.createElement('div');
+        actions.className = 'flex items-center gap-1 shrink-0 text-[10px]';
+
+        if (card.type === 'markdown') {
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'px-2 py-0.5 rounded bg-[#fdf2f2] text-[#800000] border border-[#e5b8b8] hover:bg-[#f9e1e1] font-bold';
+          editBtn.textContent = 'Edit';
+          editBtn.onclick = (e) => { e.stopPropagation(); openMarkdownEditor(card.id); };
+          actions.appendChild(editBtn);
+        } else if (card.type === 'code') {
+          const langSel = document.createElement('select');
+          langSel.className = 'px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 font-mono font-semibold text-[10px]';
+          ['MATLAB', 'Python', 'C++'].forEach(l => {
+            const opt = document.createElement('option');
+            opt.value = l;
+            opt.textContent = l;
+            if ((card.language || 'MATLAB').toUpperCase() === l.toUpperCase()) opt.selected = true;
+            langSel.appendChild(opt);
+          });
+          langSel.onchange = (e) => {
+            card.language = e.target.value;
+            saveNotebookToLocalStorage();
+            const codeEl = el.querySelector('.code-highlight-pre code');
+            const taEl = el.querySelector('.code-highlight-textarea');
+            if (codeEl && taEl) {
+              updateCodeBlockHighlight(codeEl, taEl.value, card.language);
+            }
+          };
+          actions.appendChild(langSel);
+
+          const pngBtn = document.createElement('button');
+          pngBtn.type = 'button';
+          pngBtn.className = 'px-2 py-0.5 rounded bg-sky-100 text-sky-800 font-bold hover:bg-sky-200';
+          pngBtn.textContent = '+ Output PNG';
+          pngBtn.onclick = (e) => {
+            e.stopPropagation();
+            appState.pendingCodeOutputCardId = card.id;
+            const inp = document.getElementById('code-output-file-input');
+            if (inp) inp.click();
+          };
+          actions.appendChild(pngBtn);
+        } else if (card.type === 'iframe') {
+          if (typeof card.interactive !== 'boolean') card.interactive = true;
+
+          const vwSel = document.createElement('select');
+          vwSel.className = 'px-1.5 py-0.5 rounded bg-white border border-slate-300 font-mono text-[10px] text-slate-700';
+          vwSel.title = 'Virtual Simulator Width Zoom';
+          [1024, 1280, 1440, 1600, 1920].forEach(w => {
+            const opt = document.createElement('option');
+            opt.value = String(w);
+            opt.textContent = `${w}px`;
+            if ((Number(card.virtualWidth) || 1280) === w) opt.selected = true;
+            vwSel.appendChild(opt);
+          });
+          vwSel.onchange = (e) => {
+            card.virtualWidth = Number(e.target.value) || 1280;
+            saveNotebookToLocalStorage();
+            renderActivePageSlides();
+          };
+          actions.appendChild(vwSel);
+
+          const lockBtn = document.createElement('button');
+          lockBtn.type = 'button';
+          lockBtn.className = card.interactive
+            ? 'px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-2xs transition'
+            : 'px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-600 text-white font-bold shadow-2xs transition';
+          lockBtn.textContent = card.interactive ? '🔓 Interacting — Tap to Lock' : '🔒 Locked — Tap to Interact';
+          lockBtn.onclick = (e) => {
+            e.stopPropagation();
+            card.interactive = !card.interactive;
+            saveNotebookToLocalStorage();
+            renderActivePageSlides();
+          };
+          actions.appendChild(lockBtn);
+
+          const openLink = document.createElement('a');
+          openLink.href = card.url;
+          openLink.target = '_blank';
+          openLink.rel = 'noopener noreferrer';
+          openLink.className = 'px-2 py-0.5 rounded bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold';
+          openLink.textContent = '↗ Open Tab';
+          openLink.onclick = (e) => e.stopPropagation();
+          actions.appendChild(openLink);
+        }
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'px-1.5 py-0.5 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 font-bold';
+        delBtn.textContent = '✕';
+        delBtn.onclick = (e) => {
+          e.stopPropagation();
+          slide.cards = slide.cards.filter(c => c.id !== card.id);
+          saveNotebookToLocalStorage();
+          renderActivePageSlides();
+        };
+        actions.appendChild(delBtn);
+
+        header.appendChild(titleWrap);
+        header.appendChild(actions);
+        header.addEventListener('pointerdown', (e) => {
+          if (e.target.closest('button, select, a, input')) return;
+          startCardDrag(e, slide, card);
+        });
+        el.appendChild(header);
+
+        // Card Body
+        const body = document.createElement('div');
+        body.className = 'relative flex-1 w-full overflow-hidden rounded-b-[10px]';
+
+        if (card.type === 'markdown') {
+          body.className += ' p-3.5 overflow-y-auto md-rendered text-sm text-slate-800 bg-white';
+          const rawMd = card.content || '';
+          body.innerHTML = (window.marked && marked.parse) ? marked.parse(rawMd) : escapeHtml(rawMd);
+          body.ondblclick = () => openMarkdownEditor(card.id);
+        } else if (card.type === 'code') {
+          body.className += ' flex flex-col bg-[#0b1120] text-slate-100';
+
+          const editorStack = document.createElement('div');
+          editorStack.className = 'code-editor-stack';
+
+          const pre = document.createElement('pre');
+          pre.className = 'code-highlight-pre';
+          pre.setAttribute('aria-hidden', 'true');
+
+          const codeEl = document.createElement('code');
+          pre.appendChild(codeEl);
+
+          const ta = document.createElement('textarea');
+          ta.value = card.code || '';
+          ta.spellcheck = false;
+          ta.autocapitalize = 'off';
+          ta.autocomplete = 'off';
+          ta.autocorrect = 'off';
+          ta.className = 'code-highlight-textarea';
+          ta.placeholder = '% Enter MATLAB / Python / C++ engineering code...';
+
+          updateCodeBlockHighlight(codeEl, ta.value, card.language || 'MATLAB');
+
+          ta.oninput = () => {
+            card.code = ta.value;
+            updateCodeBlockHighlight(codeEl, ta.value, card.language || 'MATLAB');
+            saveNotebookToLocalStorage();
+          };
+
+          ta.onscroll = () => {
+            pre.scrollTop = ta.scrollTop;
+            pre.scrollLeft = ta.scrollLeft;
+          };
+
+          ta.onkeydown = (e) => {
+            if (e.key === 'Tab') {
+              e.preventDefault();
+              const start = ta.selectionStart;
+              const end = ta.selectionEnd;
+              ta.value = ta.value.substring(0, start) + '    ' + ta.value.substring(end);
+              ta.selectionStart = ta.selectionEnd = start + 4;
+              card.code = ta.value;
+              updateCodeBlockHighlight(codeEl, ta.value, card.language || 'MATLAB');
+              saveNotebookToLocalStorage();
+            }
+          };
+
+          editorStack.appendChild(pre);
+          editorStack.appendChild(ta);
+          body.appendChild(editorStack);
+
+          if (card.outputImage) {
+            const outWrap = document.createElement('div');
+            outWrap.className = 'relative border-t border-slate-800 bg-white p-2 max-h-[45%] flex items-center justify-center';
+            const outImg = document.createElement('img');
+            outImg.src = card.outputImage;
+            outImg.className = 'max-h-full max-w-full object-contain';
+            const rmOut = document.createElement('button');
+            rmOut.type = 'button';
+            rmOut.className = 'no-print absolute top-1.5 right-1.5 px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold';
+            rmOut.textContent = 'Remove Plot';
+            rmOut.onclick = () => {
+              delete card.outputImage;
+              saveNotebookToLocalStorage();
+              renderActivePageSlides();
+            };
+            outWrap.appendChild(outImg);
+            outWrap.appendChild(rmOut);
+            body.appendChild(outWrap);
+          }
+        } else if (card.type === 'svg-figure') {
+          body.className += ' bg-white flex items-center justify-center p-2';
+          body.innerHTML = card.svgMarkup || '';
+        } else if (card.type === 'iframe') {
+          body.className += ' bg-slate-100';
+          const iframe = document.createElement('iframe');
+          iframe.src = card.url;
+          iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals');
+          iframe.setAttribute('allow', 'clipboard-read; clipboard-write');
+          iframe.style.border = 'none';
+          iframe.style.display = 'block';
+          iframe.style.pointerEvents = card.interactive ? 'auto' : 'none';
+          body.appendChild(iframe);
+
+          if (!card.interactive) {
+            const shield = document.createElement('div');
+            shield.className = 'no-print absolute inset-0 bg-slate-900/10 flex items-end justify-start p-2.5 cursor-move';
+            shield.innerHTML = `
+              <button type="button" class="px-3 py-1.5 rounded-xl bg-slate-900/85 text-white text-[11px] font-semibold shadow-lg backdrop-blur">
+                🔒 Locked for moving/drawing — tap header button (or here) to interact
+              </button>
+            `;
+            shield.querySelector('button').onclick = (e) => {
+              e.stopPropagation();
+              card.interactive = true;
+              saveNotebookToLocalStorage();
+              renderActivePageSlides();
+            };
+            shield.addEventListener('pointerdown', (e) => {
+              if (e.target.tagName === 'BUTTON') return;
+              startCardDrag(e, slide, card);
+            });
+            body.appendChild(shield);
+          }
+
+          requestAnimationFrame(() => applyFullFillIframeScale(body, iframe, card.virtualWidth));
+          if (window.ResizeObserver) {
+            const ro = new ResizeObserver(() => applyFullFillIframeScale(body, iframe, card.virtualWidth));
+            ro.observe(body);
+            iframeResizeObservers.set(card.id, ro);
+          }
+        }
+
+        body.addEventListener('pointerdown', (e) => {
+          if (appState.tool === 'select' && card.type !== 'iframe') {
+            appState.selectedCardId = card.id;
+            if (!e.target.closest('textarea, input, button, select')) {
+              startCardDrag(e, slide, card);
+            }
+          }
+        });
+
+        el.appendChild(body);
+      }
+
+      // 4-Corner Proportional Resize Handles
+      ['nw', 'ne', 'sw', 'se'].forEach(corner => {
+        const handle = document.createElement('div');
+        handle.className = `resize-handle resize-${corner} no-print`;
+        handle.addEventListener('pointerdown', (e) => startCardCornerResize(e, slide, card, corner));
+        el.appendChild(handle);
+      });
+
+      return el;
+    }
+
+    function getPrismLanguageKey(langLabel) {
+      const norm = String(langLabel || 'MATLAB').trim().toLowerCase();
+      if (norm === 'python') return 'python';
+      if (norm === 'c++' || norm === 'cpp') return 'cpp';
+      return 'matlab';
+    }
+
+    function updateCodeBlockHighlight(codeEl, rawCode, language) {
+      if (!codeEl) return;
+      const prismLang = getPrismLanguageKey(language);
+      codeEl.className = `language-${prismLang}`;
+      // Append a trailing space if code ends with a newline so the final blank line renders at identical height
+      const normalized = (rawCode || '').endsWith('\n') ? (rawCode + ' ') : (rawCode || '');
+      codeEl.textContent = normalized;
+      if (window.Prism && Prism.languages && Prism.languages[prismLang]) {
+        try {
+          Prism.highlightElement(codeEl);
+        } catch (_) {}
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    /* -------------------------------------------------------------------------
+       11. CARD DRAG & 4-CORNER PROPORTIONAL RESIZE
+       ------------------------------------------------------------------------- */
+    function startCardDrag(e, slide, card) {
+      e.stopPropagation();
+      appState.selectedCardId = card.id;
+      document.querySelectorAll('.canvas-card').forEach(c => {
+        c.classList.toggle('selected', c.dataset.cardId === card.id);
+      });
+
+      const startClientX = e.clientX;
+      const startClientY = e.clientY;
+      const origX = card.x;
+      const origY = card.y;
+      const cardEl = document.querySelector(`.canvas-card[data-card-id="${card.id}"]`);
+
+      function onMove(ev) {
+        const dx = (ev.clientX - startClientX) / appState.viewport.zoom;
+        const dy = (ev.clientY - startClientY) / appState.viewport.zoom;
+        card.x = Math.round(origX + dx);
+        card.y = Math.round(origY + dy);
+        if (cardEl) {
+          cardEl.style.left = `${card.x}px`;
+          cardEl.style.top = `${card.y}px`;
+        }
+      }
+
+      function onUp() {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        saveNotebookToLocalStorage();
+      }
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    }
+
+    function startCardCornerResize(e, slide, card, corner) {
+      e.stopPropagation();
+      e.preventDefault();
+      appState.selectedCardId = card.id;
+
+      const startClientX = e.clientX;
+      const startClientY = e.clientY;
+      const origX = card.x;
+      const origY = card.y;
+      const origW = card.w;
+      const origH = card.h;
+      const aspect = origW / Math.max(1, origH);
+      const keepAspect = card.type === 'image' || e.shiftKey;
+      const cardEl = document.querySelector(`.canvas-card[data-card-id="${card.id}"]`);
+
+      function onMove(ev) {
+        const dx = (ev.clientX - startClientX) / appState.viewport.zoom;
+        const dy = (ev.clientY - startClientY) / appState.viewport.zoom;
+
+        let newW = origW;
+        let newH = origH;
+        let newX = origX;
+        let newY = origY;
+
+        if (corner.includes('e')) newW = Math.max(140, origW + dx);
+        if (corner.includes('s')) newH = Math.max(90, origH + dy);
+        if (corner.includes('w')) {
+          newW = Math.max(140, origW - dx);
+          newX = origX + (origW - newW);
+        }
+        if (corner.includes('n')) {
+          newH = Math.max(90, origH - dy);
+          newY = origY + (origH - newH);
+        }
+
+        if (keepAspect) {
+          newH = Math.max(90, newW / aspect);
+          if (corner.includes('n')) newY = origY + (origH - newH);
+        }
+
+        card.x = Math.round(newX);
+        card.y = Math.round(newY);
+        card.w = Math.round(newW);
+        card.h = Math.round(newH);
+
+        if (cardEl) {
+          cardEl.style.left = `${card.x}px`;
+          cardEl.style.top = `${card.y}px`;
+          cardEl.style.width = `${card.w}px`;
+          cardEl.style.height = `${card.h}px`;
+        }
+      }
+
+      function onUp() {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        saveNotebookToLocalStorage();
+      }
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    }
+
+    /* -------------------------------------------------------------------------
+       12. LASSO SELECTION, GROUP DRAG & 4-CORNER PROPORTIONAL SCALING
+       ------------------------------------------------------------------------- */
+    function clearLassoSelection() {
+      appState.lasso.polygon = [];
+      appState.lasso.selectedStrokeIds.clear();
+      appState.lasso.selectedCardIds.clear();
+      appState.lasso.bbox = null;
+      const bar = document.getElementById('lasso-floating-bar');
+      if (bar) bar.classList.add('hidden');
+      document.querySelectorAll('.lasso-overlay-layer').forEach(l => { l.innerHTML = ''; });
+      document.querySelectorAll('.canvas-card.lasso-selected').forEach(c => c.classList.remove('lasso-selected'));
+    }
+
+    function pointInPolygon(pt, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i].x, yi = poly[i].y;
+        const xj = poly[j].x, yj = poly[j].y;
+        const intersect = ((yi > pt.y) !== (yj > pt.y)) &&
+          (pt.x < (xj - xi) * (pt.y - yi) / ((yj - yi) || 1e-6) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
+
+    function finalizeLassoSelection(slide, polygon) {
+      clearLassoSelection();
+      if (!polygon || polygon.length < 3) return;
+
+      (slide.strokes || []).forEach(st => {
+        const hit = (st.points || []).some(p => pointInPolygon(p, polygon));
+        if (hit) appState.lasso.selectedStrokeIds.add(st.id);
+      });
+
+      (slide.cards || []).forEach(c => {
+        const corners = [
+          { x: c.x, y: c.y },
+          { x: c.x + c.w, y: c.y },
+          { x: c.x + c.w / 2, y: c.y + c.h / 2 },
+          { x: c.x, y: c.y + c.h },
+          { x: c.x + c.w, y: c.y + c.h }
+        ];
+        if (corners.some(pt => pointInPolygon(pt, polygon))) {
+          appState.lasso.selectedCardIds.add(c.id);
+        }
+      });
+
+      const totalCount = appState.lasso.selectedStrokeIds.size + appState.lasso.selectedCardIds.size;
+      if (totalCount === 0) {
+        renderLassoOverlay();
+        return;
+      }
+
+      appState.lasso.slideId = slide.id;
+      recomputeLassoBoundingBox(slide);
+      renderActivePageSlides();
+
+      const bar = document.getElementById('lasso-floating-bar');
+      const countEl = document.getElementById('lasso-selection-count');
+      if (bar && countEl) {
+        countEl.textContent = `${totalCount} item${totalCount > 1 ? 's' : ''} selected`;
+        bar.classList.remove('hidden');
+      }
+    }
+
+    function recomputeLassoBoundingBox(slide) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+
+      (slide.strokes || []).forEach(st => {
+        if (!appState.lasso.selectedStrokeIds.has(st.id)) return;
+        (st.points || []).forEach(p => {
+          const pad = (st.size || 4) / 2;
+          minX = Math.min(minX, p.x - pad);
+          minY = Math.min(minY, p.y - pad);
+          maxX = Math.max(maxX, p.x + pad);
+          maxY = Math.max(maxY, p.y + pad);
+        });
+      });
+
+      (slide.cards || []).forEach(c => {
+        if (!appState.lasso.selectedCardIds.has(c.id)) return;
+        minX = Math.min(minX, c.x);
+        minY = Math.min(minY, c.y);
+        maxX = Math.max(maxX, c.x + c.w);
+        maxY = Math.max(maxY, c.y + c.h);
+      });
+
+      if (!isFinite(minX)) {
+        appState.lasso.bbox = null;
+        return;
+      }
+
+      appState.lasso.bbox = {
+        x: minX - 10,
+        y: minY - 10,
+        w: Math.max(36, maxX - minX + 20),
+        h: Math.max(36, maxY - minY + 20)
+      };
+    }
+
+    function renderLassoOverlay() {
+      const pg = getActivePage();
+      if (!pg) return;
+
+      pg.slides.forEach(slide => {
+        const layer = document.querySelector(`.lasso-overlay-layer[data-slide-id="${slide.id}"]`);
+        if (!layer) return;
+        layer.innerHTML = '';
+
+        // Freehand dashed polygon while drawing lasso
+        if (appState.lasso.polygon.length > 1 && appState.lasso.drawingSlideId === slide.id) {
+          const dim = getSlideDimensions(pg, slide);
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('viewBox', `0 0 ${dim.width} ${dim.height}`);
+          svg.style.width = '100%';
+          svg.style.height = '100%';
+          const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polygon');
+          poly.setAttribute('points', appState.lasso.polygon.map(p => `${p.x},${p.y}`).join(' '));
+          poly.setAttribute('fill', 'rgba(128, 0, 0, 0.10)');
+          poly.setAttribute('stroke', '#800000');
+          poly.setAttribute('stroke-width', '2.5');
+          poly.setAttribute('stroke-dasharray', '6 5');
+          svg.appendChild(poly);
+          layer.appendChild(svg);
+        }
+
+        // Active bounding box with 4-corner proportional scale handles
+        if (appState.lasso.bbox && appState.lasso.slideId === slide.id) {
+          const b = appState.lasso.bbox;
+          const box = document.createElement('div');
+          box.className = 'lasso-selection-box';
+          box.style.left = `${b.x}px`;
+          box.style.top = `${b.y}px`;
+          box.style.width = `${b.w}px`;
+          box.style.height = `${b.h}px`;
+
+          box.addEventListener('pointerdown', (e) => {
+            if (e.target.classList.contains('lasso-resize-handle')) return;
+            startLassoGroupDrag(e, slide);
+          });
+
+          ['nw', 'ne', 'sw', 'se'].forEach(corner => {
+            const h = document.createElement('div');
+            h.className = `lasso-resize-handle lasso-handle-${corner}`;
+            h.addEventListener('pointerdown', (e) => startLassoGroupResize(e, slide, corner));
+            box.appendChild(h);
+          });
+
+          layer.appendChild(box);
+        }
+      });
+    }
+
+    function startLassoGroupDrag(e, slide) {
+      e.stopPropagation();
+      e.preventDefault();
+      const startClientX = e.clientX;
+      const startClientY = e.clientY;
+      let prevDx = 0;
+      let prevDy = 0;
+
+      function onMove(ev) {
+        const totalDx = (ev.clientX - startClientX) / appState.viewport.zoom;
+        const totalDy = (ev.clientY - startClientY) / appState.viewport.zoom;
+        const stepDx = totalDx - prevDx;
+        const stepDy = totalDy - prevDy;
+        prevDx = totalDx;
+        prevDy = totalDy;
+
+        (slide.strokes || []).forEach(st => {
+          if (!appState.lasso.selectedStrokeIds.has(st.id)) return;
+          st.points.forEach(p => {
+            p.x += stepDx;
+            p.y += stepDy;
+          });
+        });
+
+        (slide.cards || []).forEach(c => {
+          if (!appState.lasso.selectedCardIds.has(c.id)) return;
+          c.x += stepDx;
+          c.y += stepDy;
+        });
+
+        recomputeLassoBoundingBox(slide);
+        renderActivePageSlides();
+      }
+
+      function onUp() {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        saveNotebookToLocalStorage();
+      }
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    }
+
+    function startLassoGroupResize(e, slide, corner) {
+      e.stopPropagation();
+      e.preventDefault();
+      const b = appState.lasso.bbox;
+      if (!b) return;
+
+      const anchorX = corner.includes('w') ? (b.x + b.w) : b.x;
+      const anchorY = corner.includes('n') ? (b.y + b.h) : b.y;
+      const origW = b.w;
+      const origH = b.h;
+      const startClientX = e.clientX;
+      const startClientY = e.clientY;
+
+      // Snapshot original stroke points & card geometries
+      const origStrokes = new Map();
+      (slide.strokes || []).forEach(st => {
+        if (appState.lasso.selectedStrokeIds.has(st.id)) {
+          origStrokes.set(st.id, {
+            size: st.size,
+            points: st.points.map(p => ({ x: p.x, y: p.y }))
+          });
+        }
+      });
+
+      const origCards = new Map();
+      (slide.cards || []).forEach(c => {
+        if (appState.lasso.selectedCardIds.has(c.id)) {
+          origCards.set(c.id, { x: c.x, y: c.y, w: c.w, h: c.h });
+        }
+      });
+
+      const scaleBadge = document.getElementById('lasso-scale-badge');
+      if (scaleBadge) scaleBadge.classList.remove('hidden');
+
+      function onMove(ev) {
+        const dx = (ev.clientX - startClientX) / appState.viewport.zoom;
+        const dy = (ev.clientY - startClientY) / appState.viewport.zoom;
+        const signedDx = corner.includes('w') ? -dx : dx;
+        const signedDy = corner.includes('n') ? -dy : dy;
+
+        const scaleX = Math.max(0.25, (origW + signedDx) / origW);
+        const scaleY = Math.max(0.25, (origH + signedDy) / origH);
+        const scale = (scaleX + scaleY) / 2;
+
+        if (scaleBadge) scaleBadge.textContent = `${Math.round(scale * 100)}%`;
+
+        (slide.strokes || []).forEach(st => {
+          const snap = origStrokes.get(st.id);
+          if (!snap) return;
+          st.size = Math.max(1, snap.size * scale);
+          st.points = snap.points.map(p => ({
+            x: anchorX + (p.x - anchorX) * scale,
+            y: anchorY + (p.y - anchorY) * scale
+          }));
+        });
+
+        (slide.cards || []).forEach(c => {
+          const snap = origCards.get(c.id);
+          if (!snap) return;
+          c.x = anchorX + (snap.x - anchorX) * scale;
+          c.y = anchorY + (snap.y - anchorY) * scale;
+          c.w = Math.max(80, snap.w * scale);
+          c.h = Math.max(60, snap.h * scale);
+        });
+
+        recomputeLassoBoundingBox(slide);
+        renderActivePageSlides();
+      }
+
+      function onUp() {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        if (scaleBadge) scaleBadge.classList.add('hidden');
+        saveNotebookToLocalStorage();
+      }
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    }
+
+    function deleteLassoSelection() {
+      const pg = getActivePage();
+      if (!pg) return;
+      pg.slides.forEach(sl => {
+        sl.strokes = (sl.strokes || []).filter(st => !appState.lasso.selectedStrokeIds.has(st.id));
+        sl.cards = (sl.cards || []).filter(c => !appState.lasso.selectedCardIds.has(c.id));
+      });
+      clearLassoSelection();
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+      showToast('Deleted selection');
+    }
+
+    function duplicateLassoSelection() {
+      const pg = getActivePage();
+      if (!pg) return;
+      const slide = pg.slides.find(s => s.id === appState.lasso.slideId);
+      if (!slide) return;
+
+      const newStrokeIds = new Set();
+      const newCardIds = new Set();
+
+      (slide.strokes || []).slice().forEach(st => {
+        if (!appState.lasso.selectedStrokeIds.has(st.id)) return;
+        const copy = JSON.parse(JSON.stringify(st));
+        copy.id = 'st-' + Math.random().toString(36).slice(2, 9);
+        copy.points.forEach(p => { p.x += 28; p.y += 28; });
+        slide.strokes.push(copy);
+        newStrokeIds.add(copy.id);
+      });
+
+      (slide.cards || []).slice().forEach(c => {
+        if (!appState.lasso.selectedCardIds.has(c.id)) return;
+        const copy = JSON.parse(JSON.stringify(c));
+        copy.id = 'card-' + Math.random().toString(36).slice(2, 9);
+        copy.x += 28;
+        copy.y += 28;
+        slide.cards.push(copy);
+        newCardIds.add(copy.id);
+      });
+
+      appState.lasso.selectedStrokeIds = newStrokeIds;
+      appState.lasso.selectedCardIds = newCardIds;
+      recomputeLassoBoundingBox(slide);
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+      showToast('Duplicated selection');
+    }
+
+    /* -------------------------------------------------------------------------
+       13. POINTER INPUT ENGINE (S-PEN INK, BARREL ERASER, PAN/ZOOM, SWIPE)
+       ------------------------------------------------------------------------- */
+    const pointerState = {
+      activePointers: new Map(),
+      pinchStartDist: 0,
+      pinchStartZoom: 1,
+      panLastX: 0,
+      panLastY: 0,
+      isPanning: false,
+      drawingStroke: null,
+      drawingSlide: null,
+      drawingPathEl: null,
+      isErasing: false,
+      swipeStartX: 0,
+      swipeStartY: 0,
+      swipeTracking: false
+    };
+
+    function clientToSlidePoint(clientX, clientY, slideEl) {
+      const rect = slideEl.getBoundingClientRect();
+      return {
+        x: (clientX - rect.left) / appState.viewport.zoom,
+        y: (clientY - rect.top) / appState.viewport.zoom
+      };
+    }
+
+    function findSlideAtClientPoint(clientX, clientY) {
+      const pg = getActivePage();
+      if (!pg) return null;
+      const slideEls = document.querySelectorAll('.slide-page');
+      for (const el of slideEls) {
+        const r = el.getBoundingClientRect();
+        if (clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) {
+          const slide = pg.slides.find(s => s.id === el.dataset.slideId);
+          if (slide) return { slide, slideEl: el };
+        }
+      }
+      // Default to first or active presentation slide
+      const fallbackIdx = appState.presentation.active ? appState.presentation.slideIndex : 0;
+      const fallbackSlide = pg.slides[fallbackIdx] || pg.slides[0];
+      const fallbackEl = document.querySelector(`.slide-page[data-slide-id="${fallbackSlide.id}"]`);
+      return fallbackSlide && fallbackEl ? { slide: fallbackSlide, slideEl: fallbackEl } : null;
+    }
+
+    function eraseStrokesNearPoint(slide, pt, radius = 16) {
+      const before = (slide.strokes || []).length;
+      slide.strokes = (slide.strokes || []).filter(st => {
+        return !(st.points || []).some(p => Math.hypot(p.x - pt.x, p.y - pt.y) <= radius);
+      });
+      if (slide.strokes.length !== before) {
+        renderActivePageSlides();
+      }
+    }
+
+    function syncStylusBarrelButtonState(e) {
+      if (e.pointerType !== 'pen') return;
+      // Windows Surface Pen (MPP/N-trig) & Samsung S Pen side barrel button (buttons===2 / button===2) or tail eraser (buttons===32 / button===5)
+      const barrelPressed = (e.buttons & 2) === 2 || (e.buttons & 32) === 32 || e.button === 2 || e.button === 5;
+      const badge = document.getElementById('barrel-eraser-badge');
+
+      if (barrelPressed && !appState.barrelEraserActive) {
+        appState.barrelEraserActive = true;
+        if (appState.tool !== 'eraser') {
+          appState.previousToolBeforeBarrel = appState.tool;
+        }
+        setTool('eraser');
+        if (badge) badge.classList.remove('hidden');
+      } else if (!barrelPressed && appState.barrelEraserActive) {
+        appState.barrelEraserActive = false;
+        setTool(appState.previousToolBeforeBarrel || 'pen');
+        if (badge) badge.classList.add('hidden');
+      }
+    }
+
+    function getTargetSlideForInsertion() {
+      const pg = getActivePage();
+      if (!pg || !pg.slides || pg.slides.length === 0) return null;
+      const idx = appState.presentation.active ? appState.presentation.slideIndex : 0;
+      return pg.slides[idx] || pg.slides[0];
+    }
+
+    function setupViewportListeners() {
+      const vp = document.getElementById('viewport');
+      if (!vp) return;
+
+      window.addEventListener('resize', () => {
+        syncVisualViewportInsets();
+        fitActiveSlideToViewport();
+      });
+
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncVisualViewportInsets);
+        window.visualViewport.addEventListener('scroll', syncVisualViewportInsets);
+      }
+
+      document.addEventListener('click', (e) => {
+        const menu = document.getElementById('overflow-menu-dropdown');
+        const btn = document.getElementById('btn-overflow-menu');
+        if (menu && !menu.classList.contains('hidden') && !menu.contains(e.target) && btn && !btn.contains(e.target)) {
+          closeOverflowMenu();
+        }
+      });
+
+      vp.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+      });
+
+      vp.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('.canvas-card, .lasso-selection-box, .lasso-resize-handle, .resize-handle')) {
+          return;
+        }
+
+        if (appState.presentation.active) {
+          bumpPresentationHudActivity();
+        }
+
+        syncStylusBarrelButtonState(e);
+        pointerState.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+
+        // Two-finger pinch zoom & pan
+        if (pointerState.activePointers.size === 2) {
+          const pts = Array.from(pointerState.activePointers.values());
+          pointerState.pinchStartDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+          pointerState.pinchStartZoom = appState.viewport.zoom;
+          pointerState.panLastX = (pts[0].x + pts[1].x) / 2;
+          pointerState.panLastY = (pts[0].y + pts[1].y) / 2;
+          pointerState.drawingStroke = null;
+          return;
+        }
+
+        // Presentation mode laser pointer or swipe slide advance
+        if (appState.presentation.active && appState.presentation.pointerTool === 'laser') {
+          const laserDot = document.getElementById('laser-pointer-dot');
+          if (laserDot && (e.pointerType === 'pen' || e.pointerType === 'mouse')) {
+            laserDot.style.display = 'block';
+            laserDot.style.left = `${e.clientX}px`;
+            laserDot.style.top = `${e.clientY}px`;
+            return;
+          }
+          if (e.pointerType === 'touch') {
+            pointerState.swipeTracking = true;
+            pointerState.swipeStartX = e.clientX;
+            pointerState.swipeStartY = e.clientY;
+            return;
+          }
+        }
+
+        // Middle mouse or Space+drag or Touch when Stylus-Only is enabled -> Pan / Swipe
+        const isStylusBlockedTouch = appState.penOnly && e.pointerType === 'touch';
+        if (e.button === 1 || isStylusBlockedTouch) {
+          if (appState.presentation.active && e.pointerType === 'touch') {
+            pointerState.swipeTracking = true;
+            pointerState.swipeStartX = e.clientX;
+            pointerState.swipeStartY = e.clientY;
+            return;
+          }
+          pointerState.isPanning = true;
+          pointerState.panLastX = e.clientX;
+          pointerState.panLastY = e.clientY;
+          return;
+        }
+
+        // Clear card selection on empty canvas tap
+        if (appState.selectedCardId) {
+          appState.selectedCardId = null;
+          document.querySelectorAll('.canvas-card.selected').forEach(c => c.classList.remove('selected'));
+        }
+
+        const hit = findSlideAtClientPoint(e.clientX, e.clientY);
+        if (!hit) return;
+        const { slide, slideEl } = hit;
+        const pt = clientToSlidePoint(e.clientX, e.clientY, slideEl);
+
+        if (appState.tool === 'select') {
+          clearLassoSelection();
+          pointerState.isPanning = true;
+          pointerState.panLastX = e.clientX;
+          pointerState.panLastY = e.clientY;
+          return;
+        }
+
+        if (appState.tool === 'lasso') {
+          clearLassoSelection();
+          appState.lasso.drawingSlideId = slide.id;
+          appState.lasso.polygon = [pt];
+          renderLassoOverlay();
+          return;
+        }
+
+        if (appState.tool === 'eraser') {
+          pointerState.isErasing = true;
+          pointerState.drawingSlide = slide;
+          const ring = document.getElementById('eraser-cursor-ring');
+          if (ring) {
+            ring.style.display = 'block';
+            ring.style.left = `${e.clientX}px`;
+            ring.style.top = `${e.clientY}px`;
+          }
+          eraseStrokesNearPoint(slide, pt, 18);
+          return;
+        }
+
+        if (appState.tool === 'pen' || appState.tool === 'highlighter') {
+          const isHl = appState.tool === 'highlighter';
+          const stroke = {
+            id: 'st-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+            color: appState.inkColor,
+            size: isHl ? Math.max(14, appState.inkSize * 3.5) : appState.inkSize,
+            isHighlighter: isHl,
+            points: [pt]
+          };
+          slide.strokes = slide.strokes || [];
+          slide.strokes.push(stroke);
+          appState.redoStack = [];
+          pointerState.drawingStroke = stroke;
+          pointerState.drawingSlide = slide;
+
+          const svgLayer = slideEl.querySelector('.ink-svg-layer');
+          if (svgLayer) {
+            const pathEl = createStrokeSvgElement(stroke);
+            svgLayer.appendChild(pathEl);
+            pointerState.drawingPathEl = pathEl;
+          }
+        }
+      });
+
+      vp.addEventListener('pointermove', (e) => {
+        if (appState.presentation.active) {
+          bumpPresentationHudActivity();
+        }
+        syncStylusBarrelButtonState(e);
+
+        if (pointerState.activePointers.has(e.pointerId)) {
+          pointerState.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+        }
+
+        // Two-finger pinch zoom & pan
+        if (pointerState.activePointers.size === 2) {
+          const pts = Array.from(pointerState.activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+          const midX = (pts[0].x + pts[1].x) / 2;
+          const midY = (pts[0].y + pts[1].y) / 2;
+
+          const scaleRatio = dist / pointerState.pinchStartDist;
+          const nextZoom = Math.max(0.2, Math.min(3.0, pointerState.pinchStartZoom * scaleRatio));
+          const rect = vp.getBoundingClientRect();
+          const wx = (midX - rect.left - appState.viewport.x) / appState.viewport.zoom;
+          const wy = (midY - rect.top - appState.viewport.y) / appState.viewport.zoom;
+
+          appState.viewport.zoom = nextZoom;
+          appState.viewport.x = (midX - rect.left) - wx * nextZoom + (midX - pointerState.panLastX);
+          appState.viewport.y = (midY - rect.top) - wy * nextZoom + (midY - pointerState.panLastY);
+          pointerState.panLastX = midX;
+          pointerState.panLastY = midY;
+          applyViewportTransform();
+          return;
+        }
+
+        // Laser pointer tracking
+        if (appState.presentation.active && appState.presentation.pointerTool === 'laser' && (e.pointerType === 'pen' || e.pointerType === 'mouse')) {
+          const laserDot = document.getElementById('laser-pointer-dot');
+          if (laserDot && laserDot.style.display === 'block') {
+            laserDot.style.left = `${e.clientX}px`;
+            laserDot.style.top = `${e.clientY}px`;
+          }
+          return;
+        }
+
+        if (pointerState.isPanning) {
+          appState.viewport.x += e.clientX - pointerState.panLastX;
+          appState.viewport.y += e.clientY - pointerState.panLastY;
+          pointerState.panLastX = e.clientX;
+          pointerState.panLastY = e.clientY;
+          applyViewportTransform();
+          return;
+        }
+
+        if (appState.tool === 'eraser') {
+          const ring = document.getElementById('eraser-cursor-ring');
+          if (ring) {
+            ring.style.display = 'block';
+            ring.style.left = `${e.clientX}px`;
+            ring.style.top = `${e.clientY}px`;
+          }
+          if (pointerState.isErasing && pointerState.drawingSlide) {
+            const slideEl = document.querySelector(`.slide-page[data-slide-id="${pointerState.drawingSlide.id}"]`);
+            if (slideEl) {
+              const pt = clientToSlidePoint(e.clientX, e.clientY, slideEl);
+              eraseStrokesNearPoint(pointerState.drawingSlide, pt, 18);
+            }
+          }
+          return;
+        }
+
+        if (appState.tool === 'lasso' && appState.lasso.drawingSlideId) {
+          const slideEl = document.querySelector(`.slide-page[data-slide-id="${appState.lasso.drawingSlideId}"]`);
+          if (slideEl) {
+            const pt = clientToSlidePoint(e.clientX, e.clientY, slideEl);
+            appState.lasso.polygon.push(pt);
+            renderLassoOverlay();
+          }
+          return;
+        }
+
+        if (pointerState.drawingStroke && pointerState.drawingSlide) {
+          const slideEl = document.querySelector(`.slide-page[data-slide-id="${pointerState.drawingSlide.id}"]`);
+          if (slideEl) {
+            const pt = clientToSlidePoint(e.clientX, e.clientY, slideEl);
+            pointerState.drawingStroke.points.push(pt);
+            if (pointerState.drawingPathEl) {
+              pointerState.drawingPathEl.setAttribute('d', buildSmoothSvgPathData(pointerState.drawingStroke.points));
+            }
+          }
+        }
+      });
+
+      const handlePointerEnd = (e) => {
+        pointerState.activePointers.delete(e.pointerId);
+
+        if (pointerState.swipeTracking) {
+          pointerState.swipeTracking = false;
+          const dx = e.clientX - pointerState.swipeStartX;
+          const dy = e.clientY - pointerState.swipeStartY;
+          if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            stepPresentationSlide(dx < 0 ? 1 : -1);
+          }
+        }
+
+        if (appState.presentation.active && appState.presentation.pointerTool === 'laser') {
+          const laserDot = document.getElementById('laser-pointer-dot');
+          if (laserDot) laserDot.style.display = 'none';
+        }
+
+        if (appState.tool === 'lasso' && appState.lasso.drawingSlideId) {
+          const pg = getActivePage();
+          const sl = pg && pg.slides.find(s => s.id === appState.lasso.drawingSlideId);
+          const poly = appState.lasso.polygon.slice();
+          appState.lasso.drawingSlideId = null;
+          appState.lasso.polygon = [];
+          if (sl) finalizeLassoSelection(sl, poly);
+        }
+
+        if (pointerState.drawingStroke) {
+          pointerState.drawingStroke = null;
+          pointerState.drawingSlide = null;
+          pointerState.drawingPathEl = null;
+          saveNotebookToLocalStorage();
+        }
+
+        if (pointerState.isErasing) {
+          pointerState.isErasing = false;
+          pointerState.drawingSlide = null;
+          saveNotebookToLocalStorage();
+        }
+
+        pointerState.isPanning = false;
+        syncStylusBarrelButtonState(e);
+      };
+
+      vp.addEventListener('pointerup', handlePointerEnd);
+      vp.addEventListener('pointercancel', handlePointerEnd);
+
+      // Wheel zoom & trackpad pan
+      vp.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        if (e.ctrlKey || e.metaKey) {
+          const rect = vp.getBoundingClientRect();
+          const factor = e.deltaY < 0 ? 1.08 : 0.92;
+          const nextZoom = Math.max(0.2, Math.min(3.0, appState.viewport.zoom * factor));
+          const wx = (e.clientX - rect.left - appState.viewport.x) / appState.viewport.zoom;
+          const wy = (e.clientY - rect.top - appState.viewport.y) / appState.viewport.zoom;
+          appState.viewport.zoom = nextZoom;
+          appState.viewport.x = (e.clientX - rect.left) - wx * nextZoom;
+          appState.viewport.y = (e.clientY - rect.top) - wy * nextZoom;
+        } else {
+          appState.viewport.x -= e.deltaX;
+          appState.viewport.y -= e.deltaY;
+        }
+        applyViewportTransform();
+      }, { passive: false });
+
+      // Drag-and-drop PNG/JPEG images onto slides
+      vp.addEventListener('dragover', (e) => {
+        e.preventDefault();
+      });
+
+      vp.addEventListener('drop', (e) => {
+        e.preventDefault();
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (!files || files.length === 0) return;
+        for (const f of files) {
+          if (f.type && f.type.startsWith('image/')) {
+            readImageFileAndInsertCard(f);
+            break;
+          }
+        }
+      });
+
+      // Clipboard Paste (Ctrl+V / Cmd+V) for screenshots & graphics
+      window.addEventListener('paste', (e) => {
+        if (e.target && e.target.closest('input, textarea')) return;
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type && item.type.startsWith('image/')) {
+            const blob = item.getAsFile();
+            if (blob) {
+              e.preventDefault();
+              readImageFileAndInsertCard(blob);
+              break;
+            }
+          }
+        }
+      });
+
+      // Keyboard Shortcuts (Presentation navigation, Undo/Redo, Lasso Delete)
+      window.addEventListener('keydown', (e) => {
+        const isTyping = e.target && e.target.closest('input, textarea, select');
+        if (isTyping) return;
+
+        if (appState.presentation.active) {
+          if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+            e.preventDefault();
+            stepPresentationSlide(1);
+            return;
+          }
+          if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+            e.preventDefault();
+            stepPresentationSlide(-1);
+            return;
+          }
+          if (e.key === 'Escape') {
+            e.preventDefault();
+            exitPresentationMode();
+            return;
+          }
+        } else if (e.key === 'F5') {
+          e.preventDefault();
+          enterPresentationMode();
+          return;
+        }
+
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) redoStroke();
+          else undoStroke();
+        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          e.preventDefault();
+          redoStroke();
+        } else if (e.key === 'Delete' || e.key === 'Backspace') {
+          if (appState.lasso.selectedStrokeIds.size > 0 || appState.lasso.selectedCardIds.size > 0) {
+            e.preventDefault();
+            deleteLassoSelection();
+          }
+        }
+      });
+    }
+
+    function undoStroke() {
+      const sl = getTargetSlideForInsertion();
+      if (!sl || !sl.strokes || sl.strokes.length === 0) return;
+      const removed = sl.strokes.pop();
+      appState.redoStack.push({ slideId: sl.id, stroke: removed });
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+    }
+
+    function redoStroke() {
+      if (!appState.redoStack || appState.redoStack.length === 0) return;
+      const item = appState.redoStack.pop();
+      const pg = getActivePage();
+      const sl = pg && pg.slides.find(s => s.id === item.slideId);
+      if (sl) {
+        sl.strokes = sl.strokes || [];
+        sl.strokes.push(item.stroke);
+        saveNotebookToLocalStorage();
+        renderActivePageSlides();
+      }
+    }
+
+    /* -------------------------------------------------------------------------
+       14. CARD CREATION & MODALS (MARKDOWN/MATHJAX, CODE, SVG, IFRAME)
+       ------------------------------------------------------------------------- */
+    function addMarkdownCard() {
+      const sl = getTargetSlideForInsertion();
+      if (!sl) return;
+      const card = {
+        id: 'card-' + Date.now(),
+        type: 'markdown',
+        title: 'Derivation & Notes',
+        content: '### Governing Equation\n$$m\\ddot{x} + c\\dot{x} + kx = F_0 \\cos(\\omega t)$$\n- Natural frequency: $\\omega_n = \\sqrt{k/m}$\n- Damping ratio: $\\zeta = \\frac{c}{2\\sqrt{mk}}$',
+        x: 64 + (sl.cards.length % 4) * 24,
+        y: 64 + (sl.cards.length % 4) * 24,
+        w: 440,
+        h: 240
+      };
+      sl.cards.push(card);
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+      openMarkdownEditor(card.id);
+    }
+
+    function openMarkdownEditor(cardId) {
+      const pg = getActivePage();
+      if (!pg) return;
+      let foundCard = null;
+      for (const sl of pg.slides) {
+        const c = (sl.cards || []).find(item => item.id === cardId);
+        if (c) {
+          foundCard = c;
+          break;
+        }
+      }
+      if (!foundCard) return;
+
+      appState.editingMarkdownCardId = foundCard.id;
+      const titleInput = document.getElementById('md-card-title');
+      const ta = document.getElementById('md-editor-textarea');
+      if (titleInput) titleInput.value = foundCard.title || 'Notes';
+      if (ta) ta.value = foundCard.content || '';
+      openModal('markdown-modal');
+      updateMarkdownLivePreview();
+    }
+
+    function updateMarkdownLivePreview() {
+      const ta = document.getElementById('md-editor-textarea');
+      const prev = document.getElementById('md-live-preview');
+      if (!ta || !prev) return;
+      const raw = ta.value || '';
+      prev.innerHTML = (window.marked && marked.parse) ? marked.parse(raw) : escapeHtml(raw);
+      if (window.MathJax && MathJax.typesetPromise) {
+        MathJax.typesetPromise([prev]).catch(() => {});
+      }
+    }
+
+    function saveMarkdownModal() {
+      const pg = getActivePage();
+      if (!pg || !appState.editingMarkdownCardId) return;
+      for (const sl of pg.slides) {
+        const c = (sl.cards || []).find(item => item.id === appState.editingMarkdownCardId);
+        if (c) {
+          const titleInput = document.getElementById('md-card-title');
+          const ta = document.getElementById('md-editor-textarea');
+          if (titleInput) c.title = titleInput.value.trim() || 'Notes';
+          if (ta) c.content = ta.value;
+          break;
+        }
+      }
+      appState.editingMarkdownCardId = null;
+      closeModal('markdown-modal');
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+    }
+
+    function addCodeBlockCard() {
+      const sl = getTargetSlideForInsertion();
+      if (!sl) return;
+      sl.cards.push({
+        id: 'card-' + Date.now(),
+        type: 'code',
+        title: 'Code Block',
+        language: 'MATLAB',
+        x: 64 + (sl.cards.length % 4) * 24,
+        y: 64 + (sl.cards.length % 4) * 24,
+        w: 540,
+        h: 310,
+        code: `% Damped Harmonic Response Plot\nt = linspace(0, 10, 500);\nzeta = 0.15; wn = 2*pi;\ny = exp(-zeta*wn*t) .* cos(wn*sqrt(1 - zeta^2)*t);\nenv = exp(-zeta*wn*t);\n\nfigure; plot(t, y, 'LineWidth', 1.8); hold on;\nplot(t, env, '--r', t, -env, '--r', 'LineWidth', 1.1);\ngrid on; xlabel('Time (s)'); ylabel('Amplitude');\ntitle('Underdamped System Response');\nlegend('Response x(t)', 'Decay Envelope');`,
+        outputImage: null
+      });
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+      showToast('Inserted Code Block');
+    }
+
+    function handleCodeOutputFileSelected(e) {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      const cardId = appState.pendingCodeOutputCardId;
+      appState.pendingCodeOutputCardId = null;
+      if (!file || !cardId) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const pg = getActivePage();
+        if (!pg) return;
+        for (const sl of pg.slides) {
+          const card = (sl.cards || []).find(c => c.id === cardId);
+          if (card) {
+            card.outputImage = reader.result;
+            saveNotebookToLocalStorage();
+            renderActivePageSlides();
+            showToast('Attached plot output image');
+            break;
+          }
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function openSvgBuilderModal() {
+      const titleInput = document.getElementById('svg-figure-title');
+      const codeInput = document.getElementById('svg-code-textarea');
+      if (titleInput) titleInput.value = 'Free-Body Diagram';
+      if (codeInput) {
+        codeInput.value =
+`<svg viewBox="0 0 320 200" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#800000"/>
+    </marker>
+  </defs>
+  <rect x="95" y="65" width="130" height="70" rx="8" fill="#fdf2f2" stroke="#800000" stroke-width="2.5"/>
+  <text x="160" y="105" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="14" fill="#800000">Mass m</text>
+  <line x1="225" y1="100" x2="295" y2="100" stroke="#800000" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="262" y="88" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="13" fill="#800000">F(t)</text>
+</svg>`;
+      }
+      openModal('svg-builder-modal');
+      updateSvgBuilderPreview();
+    }
+
+    function updateSvgBuilderPreview() {
+      const codeInput = document.getElementById('svg-code-textarea');
+      const prev = document.getElementById('svg-live-preview');
+      if (codeInput && prev) prev.innerHTML = codeInput.value || '';
+    }
+
+    function insertSvgFigureToCanvas() {
+      const sl = getTargetSlideForInsertion();
+      if (!sl) return;
+      const title = document.getElementById('svg-figure-title').value.trim() || 'SVG Figure';
+      const svgMarkup = document.getElementById('svg-code-textarea').value || '';
+      sl.cards.push({
+        id: 'card-' + Date.now(),
+        type: 'svg-figure',
+        title,
+        svgMarkup,
+        x: 80 + (sl.cards.length % 4) * 24,
+        y: 80 + (sl.cards.length % 4) * 24,
+        w: 360,
+        h: 240
+      });
+      closeModal('svg-builder-modal');
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+      showToast('Inserted SVG Diagram');
+    }
+
+    function renderCourseIframePresetsList() {
+      const listEl = document.getElementById('course-iframe-presets-list');
+      if (!listEl || !appState.notebook) return;
+      ensureCoursePresets(appState.notebook);
+      listEl.innerHTML = '';
+
+      appState.notebook.iframePresets.forEach(preset => {
+        const chip = document.createElement('div');
+        chip.className = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#fdf2f2] border border-[#e5b8b8] text-[#800000] font-semibold text-xs';
+
+        const applyBtn = document.createElement('button');
+        applyBtn.type = 'button';
+        applyBtn.className = 'hover:underline text-left';
+        applyBtn.textContent = preset.title;
+        applyBtn.onclick = () => {
+          document.getElementById('iframe-title-input').value = preset.title;
+          document.getElementById('iframe-url-input').value = preset.url;
+          document.getElementById('iframe-vw-input').value = String(preset.virtualWidth || 1280);
+        };
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'ml-1 text-[#800000]/60 hover:text-red-700 font-bold';
+        delBtn.textContent = '×';
+        delBtn.title = 'Remove preset';
+        delBtn.onclick = () => {
+          appState.notebook.iframePresets = appState.notebook.iframePresets.filter(p => p.id !== preset.id);
+          saveNotebookToLocalStorage();
+          renderCourseIframePresetsList();
+        };
+
+        chip.appendChild(applyBtn);
+        chip.appendChild(delBtn);
+        listEl.appendChild(chip);
+      });
+    }
+
+    function openIframeModal() {
+      ensureCoursePresets(appState.notebook);
+      renderCourseIframePresetsList();
+      const firstPreset = appState.notebook.iframePresets[0];
+      document.getElementById('iframe-title-input').value = firstPreset ? firstPreset.title : 'ME377 Simulator';
+      document.getElementById('iframe-url-input').value = firstPreset ? firstPreset.url : 'https://alexanderallenbrown.github.io/ME377_Simulator';
+      document.getElementById('iframe-vw-input').value = String((firstPreset && firstPreset.virtualWidth) || 1280);
+      openModal('iframe-modal');
+    }
+
+    function saveCurrentUrlToCoursePresets() {
+      const title = document.getElementById('iframe-title-input').value.trim();
+      const url = document.getElementById('iframe-url-input').value.trim();
+      const vw = Number(document.getElementById('iframe-vw-input').value) || 1280;
+      if (!title || !url) {
+        showToast('Enter both Title and HTTPS URL first');
+        return;
+      }
+      ensureCoursePresets(appState.notebook);
+      appState.notebook.iframePresets.push({
+        id: 'preset-' + Date.now(),
+        title,
+        url,
+        virtualWidth: vw
+      });
+      saveNotebookToLocalStorage();
+      renderCourseIframePresetsList();
+      showToast('Saved to course simulator presets');
+    }
+
+    function insertIframeCardFromModal() {
+      const sl = getTargetSlideForInsertion();
+      if (!sl) return;
+      const title = document.getElementById('iframe-title-input').value.trim() || 'Interactive Simulator';
+      const url = document.getElementById('iframe-url-input').value.trim();
+      const virtualWidth = Number(document.getElementById('iframe-vw-input').value) || 1280;
+      if (!url) {
+        showToast('Please enter a valid HTTPS URL');
+        return;
+      }
+
+      sl.cards.push({
+        id: 'card-' + Date.now(),
+        type: 'iframe',
+        title,
+        url,
+        virtualWidth,
+        interactive: true,
+        x: 60,
+        y: 52,
+        w: 760,
+        h: 500
+      });
+
+      closeModal('iframe-modal');
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+      showToast('Simulator embedded (unlocked for interaction)');
+    }
+
+    function openForkCourseModal() {
+      const inp = document.getElementById('fork-course-title-input');
+      if (inp && appState.notebook) {
+        inp.value = `${appState.notebook.courseTitle} (Fork)`;
+      }
+      openModal('fork-modal');
+    }
+
+    function executeForkCourse() {
+      const title = document.getElementById('fork-course-title-input').value.trim();
+      const stripInk = document.getElementById('fork-strip-ink-checkbox').checked;
+      if (!title) {
+        showToast('Enter a title for the forked course');
+        return;
+      }
+      const forked = JSON.parse(JSON.stringify(appState.notebook));
+      forked.courseId = 'course-' + Date.now();
+      forked.courseTitle = title;
+      if (stripInk) {
+        forked.sections.forEach(sec => sec.subsections.forEach(sub => sub.pages.forEach(pg => {
+          pg.slides.forEach(sl => { sl.strokes = []; });
+        })));
+      }
+      appState.notebook = forked;
+      saveNotebookToLocalStorage();
+      closeModal('fork-modal');
+      renderAll();
+      showToast('Forked course created');
+    }
+
+    function buildPublishedManifest() {
+      const manifest = {
+        courseId: appState.notebook.courseId,
+        courseTitle: appState.notebook.courseTitle,
+        exportedAt: new Date().toISOString(),
+        iframePresets: appState.notebook.iframePresets || getDefaultCourseIframePresets(),
+        sections: appState.notebook.sections.map(sec => ({
+          ...sec,
+          subsections: sec.subsections.map(sub => ({
+            ...sub,
+            pages: sub.pages
+              .filter(p => p.published)
+              .map(p => {
+                const includeInkEl = document.getElementById('publish-include-ink-checkbox');
+                const includeInk = !includeInkEl || includeInkEl.checked;
+                if (includeInk) return p;
+                return {
+                  ...p,
+                  slides: (p.slides || []).map(sl => ({ ...sl, strokes: [] }))
+                };
+              })
+          }))
+        }))
+      };
+      return manifest;
+    }
+
+    function downloadJsonFile(obj, filename) {
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportCourseBundle(mode) {
+      const data = mode === 'published' ? buildPublishedManifest() : appState.notebook;
+      downloadJsonFile(data, `EngNotes_Course_${appState.notebook.courseId}.json`);
+      showToast('Exported course JSON');
+    }
+
+    function exportPublishedManifestFile() {
+      downloadJsonFile(buildPublishedManifest(), 'course-manifest.json');
+      showToast('Downloaded course-manifest.json');
+    }
+
+    function importCourseBundle(e) {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!isValidNotebook(parsed)) throw new Error('Invalid notebook JSON');
+          ensureCoursePresets(parsed);
+          appState.notebook = parsed;
+          const firstSec = parsed.sections[0];
+          const firstSub = firstSec && firstSec.subsections[0];
+          const firstPg = firstSub && firstSub.pages[0];
+          if (firstPg) appState.activePageId = firstPg.id;
+          saveNotebookToLocalStorage();
+          renderAll();
+          fitActiveSlideToViewport();
+          showToast('Loaded course JSON');
+        } catch (_) {
+          showToast('Invalid course JSON file');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function mergeManifestIntoNotebook(manifest, options = {}) {
+      if (!isValidNotebook(manifest)) return;
+      ensureCoursePresets(manifest);
+      const replaceCardsAndInk = Boolean(options.replaceCardsAndInk);
+
+      if (manifest.courseTitle) {
+        appState.notebook.courseTitle = manifest.courseTitle;
+      }
+      appState.notebook.iframePresets = manifest.iframePresets;
+
+      manifest.sections.forEach(mSec => {
+        let localSec = appState.notebook.sections.find(s => s.id === mSec.id);
+        if (!localSec) {
+          appState.notebook.sections.push(JSON.parse(JSON.stringify(mSec)));
+          return;
+        }
+        mSec.subsections.forEach(mSub => {
+          let localSub = localSec.subsections.find(sb => sb.id === mSub.id);
+          if (!localSub) {
+            localSec.subsections.push(JSON.parse(JSON.stringify(mSub)));
+            return;
+          }
+          mSub.pages.forEach(mPg => {
+            const localPg = localSub.pages.find(p => p.id === mPg.id);
+            if (!localPg) {
+              localSub.pages.push(JSON.parse(JSON.stringify(mPg)));
+            } else {
+              localPg.title = mPg.title || localPg.title;
+              localPg.format = mPg.format || localPg.format;
+              mPg.slides.forEach((mSl, idx) => {
+                if (!localPg.slides[idx]) {
+                  localPg.slides.push(JSON.parse(JSON.stringify(mSl)));
+                } else {
+                  const existingStrokes = localPg.slides[idx].strokes || [];
+                  const incomingStrokes = mSl.strokes || [];
+                  localPg.slides[idx].format = mSl.format || localPg.slides[idx].format;
+                  localPg.slides[idx].grid = mSl.grid || localPg.slides[idx].grid;
+                  localPg.slides[idx].cards = JSON.parse(JSON.stringify(mSl.cards || []));
+                  localPg.slides[idx].strokes = replaceCardsAndInk
+                    ? JSON.parse(JSON.stringify(incomingStrokes))
+                    : (existingStrokes.length > 0 ? existingStrokes : JSON.parse(JSON.stringify(incomingStrokes)));
+                }
+              });
+            }
+          });
+        });
+      });
+
+      saveNotebookToLocalStorage();
+      renderAll();
+    }
+
+    function handleMergeManifestFile(e) {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const manifest = JSON.parse(reader.result);
+          mergeManifestIntoNotebook(manifest);
+          showToast('Merged manifest updates');
+        } catch (_) {
+          showToast('Invalid manifest JSON');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function openSyncModal() {
+      let pubCount = 0;
+      appState.notebook.sections.forEach(s => s.subsections.forEach(sb => sb.pages.forEach(p => {
+        if (p.published) pubCount++;
+      })));
+      const statsEl = document.getElementById('sync-published-stats');
+      if (statsEl) statsEl.textContent = `${pubCount} Published Pages`;
+
+      try {
+        const savedGh = JSON.parse(localStorage.getItem('engnotes_github_sync_prefs') || '{}');
+        const ownerEl = document.getElementById('gh-owner-input');
+        const repoEl = document.getElementById('gh-repo-input');
+        const pathEl = document.getElementById('gh-path-input');
+        if (ownerEl && savedGh.owner) ownerEl.value = savedGh.owner;
+        if (repoEl && savedGh.repo) repoEl.value = savedGh.repo;
+        if (pathEl && savedGh.path) pathEl.value = savedGh.path;
+      } catch (_) {}
+
+      openModal('sync-modal');
+    }
+
+    function saveGithubSyncPrefs() {
+      try {
+        const owner = (document.getElementById('gh-owner-input').value || '').trim();
+        const repo = (document.getElementById('gh-repo-input').value || '').trim();
+        const path = (document.getElementById('gh-path-input').value || 'course-manifest.json').trim();
+        localStorage.setItem('engnotes_github_sync_prefs', JSON.stringify({ owner, repo, path }));
+      } catch (_) {}
+    }
+
+    function runSimulatedStudentSyncDemo() {
+      const manifest = buildPublishedManifest();
+      setAppRole('student');
+      mergeManifestIntoNotebook(manifest);
+      closeModal('sync-modal');
+      showToast('Simulated student template sync complete');
+    }
+
+    function readImageFileAndInsertCard(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = reader.result;
+        const probe = new Image();
+        probe.onload = () => {
+          const sl = getTargetSlideForInsertion();
+          if (!sl) return;
+          const maxW = 460;
+          const scale = probe.width > maxW ? (maxW / probe.width) : 1;
+          const w = Math.max(140, Math.round(probe.width * scale));
+          const h = Math.max(100, Math.round(probe.height * scale));
+          sl.cards.push({
+            id: 'card-' + Date.now(),
+            type: 'image',
+            title: file.name || 'Pasted Graphic',
+            src: dataUrl,
+            x: 80,
+            y: 80,
+            w,
+            h
+          });
+          setTool('select');
+          saveNotebookToLocalStorage();
+          renderActivePageSlides();
+          showToast('Image inserted — drag to move or use corners to resize');
+        };
+        probe.src = dataUrl;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function pasteImageFromClipboardButton() {
+      try {
+        if (navigator.clipboard && navigator.clipboard.read) {
+          const items = await navigator.clipboard.read();
+          for (const item of items) {
+            const imgType = item.types.find(t => t.startsWith('image/'));
+            if (imgType) {
+              const blob = await item.getType(imgType);
+              readImageFileAndInsertCard(blob);
+              return;
+            }
+          }
+        }
+        showToast('Press Ctrl+V (or Cmd+V) anywhere on the slide to paste an image');
+      } catch (_) {
+        showToast('Press Ctrl+V (or Cmd+V) anywhere on the slide to paste an image');
+      }
+    }
+
+    async function pullAndMergeFromGithub() {
+      const owner = document.getElementById('gh-owner-input').value.trim();
+      const repo = document.getElementById('gh-repo-input').value.trim();
+      const path = document.getElementById('gh-path-input').value.trim() || 'course-manifest.json';
+      if (!owner || !repo) {
+        showToast('Enter GitHub Owner and Repo first');
+        return;
+      }
+      try {
+        const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/main/${path}`;
+        const res = await fetch(rawUrl);
+        if (!res.ok) throw new Error('Fetch failed');
+        const manifest = await res.json();
+        mergeManifestIntoNotebook(manifest);
+        closeModal('sync-modal');
+        showToast('Pulled latest templates from GitHub');
+      } catch (_) {
+        showToast('Could not fetch manifest from GitHub');
+      }
+    }
+
+    async function pushManifestToGithub() {
+      const owner = document.getElementById('gh-owner-input').value.trim();
+      const repo = document.getElementById('gh-repo-input').value.trim();
+      const path = document.getElementById('gh-path-input').value.trim() || 'course-manifest.json';
+      const token = document.getElementById('gh-token-input').value.trim();
+      saveGithubSyncPrefs();
+
+      if (!owner || !repo || !token) {
+        exportPublishedManifestFile();
+        showToast('No token entered — downloaded course-manifest.json for manual git push');
+        return;
+      }
+
+      try {
+        const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${path}`;
+        let sha = undefined;
+        const getRes = await fetch(apiUrl, {
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' }
+        });
+        if (getRes.ok) {
+          const existing = await getRes.json();
+          sha = existing.sha;
+        }
+
+        const contentJson = JSON.stringify(buildPublishedManifest(), null, 2);
+        const base64Content = btoa(unescape(encodeURIComponent(contentJson)));
+        const putRes = await fetch(apiUrl, {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            message: `Update ${path} from EngNotes`,
+            content: base64Content,
+            sha
+          })
+        });
+
+        if (!putRes.ok) throw new Error('GitHub API push failed');
+        closeModal('sync-modal');
+        showToast('Published to GitHub — Pages will update in ~30–60s');
+      } catch (_) {
+        showToast('GitHub publish failed — check repo/token permissions');
+      }
+    }
+
+    function resetToDefault15WeekTemplate() {
+      showConfirmDialog('Reset 15-Week Course', 'Reset the notebook back to the clean 15-week EngNotes skeleton?', () => {
+        appState.notebook = createGenericCourseNotebook();
+        appState.activePageId = 'page-w1-mon';
+        saveNotebookToLocalStorage();
+        renderAll();
+        fitActiveSlideToViewport();
+        showToast('Reset to default 15-week skeleton');
+      });
+    }
+
+    function exportToPDF() {
+      const pg = getActivePage();
+      const container = document.getElementById('print-pages-container');
+      if (!pg || !container) return;
+
+      updateDynamicPrintPageRule(pg);
+      container.innerHTML = '';
+
+      pg.slides.forEach((slide, idx) => {
+        const dim = getSlideDimensions(pg, slide);
+        const sheet = document.createElement('div');
+        sheet.className = 'print-slide-sheet';
+        sheet.style.width = `${dim.width}px`;
+        sheet.style.height = `${dim.height}px`;
+
+        const cardsWrap = document.createElement('div');
+        cardsWrap.className = 'absolute inset-0';
+        (slide.cards || []).forEach(c => {
+          const cardEl = createCardElement(slide, c);
+          cardsWrap.appendChild(cardEl);
+        });
+        sheet.appendChild(cardsWrap);
+
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('class', 'ink-svg-layer');
+        svg.setAttribute('viewBox', `0 0 ${dim.width} ${dim.height}`);
+        (slide.strokes || []).forEach(st => {
+          svg.appendChild(createStrokeSvgElement(st));
+        });
+        sheet.appendChild(svg);
+
+        container.appendChild(sheet);
+      });
+
+      if (window.MathJax && MathJax.typesetPromise) {
+        MathJax.typesetPromise([container]).then(() => window.print()).catch(() => window.print());
+      } else {
+        window.print();
+      }
+    }
+
+    /* -------------------------------------------------------------------------
+       16. DEFENSIVE APPLICATION INITIALIZATION
+       ------------------------------------------------------------------------- */
+    function showStartupError(err) {
+      console.error('EngNotes startup error:', err);
+      const banner = document.getElementById('startup-error-banner');
+      const txt = document.getElementById('startup-error-text');
+      if (banner && txt) {
+        txt.textContent = `EngNotes Recovery Notice: ${err && err.message ? err.message : String(err)}`;
+        banner.classList.remove('hidden');
+      }
+    }
+
+    async function initEngNotesApp() {
+      try {
+        syncVisualViewportInsets();
+
+        // Force instructor mode and apply Student View UI feature flag
+        appState.role = 'instructor';
+        appState.currentMode = 'instructor';
+        document.body.classList.toggle('student-ui-disabled', !ENABLE_STUDENT_VIEW);
+        const modeToggleEl = document.getElementById('mode-toggle-btn');
+        if (modeToggleEl) {
+          modeToggleEl.classList.toggle('hidden', !ENABLE_STUDENT_VIEW);
+          modeToggleEl.classList.toggle('sm:flex', ENABLE_STUDENT_VIEW);
+        }
+
+        const saved = loadNotebookFromLocalStorage('instructor', 'ENGR101-15week-semester-template');
+        const hasLocalSave = Boolean(saved);
+        if (saved) {
+          appState.notebook = saved;
+        } else {
+          appState.notebook = createGenericCourseNotebook();
+          saveNotebookToLocalStorage();
+        }
+
+        // Enforce non-blocking drawer state immediately on startup
+        appState.sidebarOpen = !isMobileOrTablet();
+        const sidebar = document.getElementById('notebook-sidebar');
+        const backdrop = document.getElementById('sidebar-backdrop');
+        if (sidebar) sidebar.classList.toggle('collapsed', !appState.sidebarOpen);
+        if (backdrop) backdrop.classList.add('hidden');
+
+        setupViewportListeners();
+        renderAll();
+        fitActiveSlideToViewport();
+
+        const params = new URLSearchParams(window.location.search);
+        if (ENABLE_STUDENT_VIEW && params.get('mode') === 'student') {
+          setAppRole('student');
+        }
+
+        // Auto-load ?manifest=... or co-located ./course-manifest.json on GitHub Pages
+        const explicitManifestUrl = params.get('manifest');
+        const candidateManifestUrl = explicitManifestUrl || (!hasLocalSave ? './course-manifest.json' : null);
+        if (candidateManifestUrl) {
+          try {
+            const cacheBuster = candidateManifestUrl.includes('?') ? '&' : '?';
+            const res = await fetch(`${candidateManifestUrl}${cacheBuster}t=${Date.now()}`, { cache: 'no-store' });
+            if (res.ok) {
+              const manifest = await res.json();
+              mergeManifestIntoNotebook(manifest, { replaceCardsAndInk: !hasLocalSave });
+              fitActiveSlideToViewport();
+              showToast('Loaded published course manifest');
+            }
+          } catch (fetchErr) {
+            if (explicitManifestUrl) {
+              console.warn('Could not fetch manifest URL:', fetchErr);
+            }
+          }
+        }
+      } catch (err) {
+        showStartupError(err);
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initEngNotesApp);
+    } else {
+      initEngNotesApp();
+    }
+  </script>
+</body>
+</html>
