@@ -1151,16 +1151,19 @@
     const ENABLE_STUDENT_VIEW = false; // Backend preserved; UI toggle hidden per request
     const STORAGE_KEY = 'engnotes_notebook_v4_4';
     const GH_PREFS_KEY = 'engnotes_gh_prefs_v1';
+    const IDB_DB_NAME = 'EngNotesStudioDB';
+    const IDB_STORE_NAME = 'notebooks';
+    const IDB_RECORD_KEY = 'active_course_notebook';
 
     const PAGE_DIMENSIONS = {
-      '16:9': { width: 1280, height: 720, label: '16:9 Widescreen' },
-      'a4':   { width: 794,  height: 1123, label: 'A4 Portrait' }
+      '16:9': { width: 1280, height: 720 },
+      'a4':   { width: 794,  height: 1123 }
     };
 
     const GRID_SEQUENCE = ['dots', 'lines', 'ruled', 'blank'];
     const GRID_LABELS = {
-      dots: '⠿ Dots',
-      lines: '⊞ Grid',
+      dots:  '⠿ Dots',
+      lines: '▦ Grid',
       ruled: '☰ Ruled',
       blank: '□ Blank'
     };
@@ -1181,6 +1184,36 @@
         virtualWidth: 1280
       }
     ];
+
+    /* -----------------------------------------------------------------------
+       2. GLOBAL APPLICATION STATE & DEFAULT 15-WEEK SEMESTER BUILDER
+       ----------------------------------------------------------------------- */
+    const appState = {
+      notebook: null,
+      mode: 'instructor',
+      activeSectionId: 'sec-week-1',
+      activeSubsectionId: 'sub-w1-lec',
+      activePageId: 'page-w1-mon',
+      activeSlideIndex: 0,
+      tool: 'select',
+      inkColor: '#0f172a',
+      inkWidth: 2.5,
+      penOnlyMode: false,
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      selectedCardId: null,
+      croppingCardId: null,
+      lassoSelection: null,
+      undoStack: [],
+      redoStack: [],
+      presentationMode: false,
+      presentationInkActive: false,
+      editingMarkdownCardId: null,
+      editingSvgCardId: null,
+      pendingCodeOutputCardId: null,
+      pendingCodeResourceCardId: null
+    };
 
     function buildDefault15WeekNotebook() {
       const now = Date.now();
@@ -1211,12 +1244,12 @@
                         {
                           id: 'card-syllabus-intro',
                           type: 'markdown',
-                          title: 'Course Overview',
+                          title: 'Course Syllabus',
                           x: 56,
-                          y: 52,
+                          y: 56,
                           w: 682,
                           h: 260,
-                          content: `# ENGR 101 — Engineering Mechanics & Analysis\n\nWelcome to **EngNotes**. Use the **Notebook** drawer on the left to navigate weekly lectures and assignments, annotate live with your **Surface Pen / S Pen**, or run **Python + NumPy + Matplotlib** code blocks directly in the browser.\n\n- **Governing Equation:** $m\\ddot{x} + c\\dot{x} + kx = F_0\\cos(\\omega t)$\n- **Press \`▶ Present\`** for clean fullscreen lecture delivery.`
+                          content: `# ENGR 101 — Engineering Mechanics & Analysis\n\nWelcome to **EngNotes**! Use the **Notebook** drawer on the left to navigate between weekly lectures and assignments, or import your migrated \`course-manifest.json\` via **Publish / Sync**.`
                         }
                       ],
                       strokes: []
@@ -1230,6 +1263,58 @@
       ];
 
       for (let w = 1; w <= 15; w++) {
+        const dayDefs = [
+          { slug: 'mon', label: 'Monday' },
+          { slug: 'wed', label: 'Wednesday' },
+          { slug: 'fri', label: 'Friday' }
+        ];
+
+        const lecturePages = dayDefs.map(d => {
+          const pgId = `page-w${w}-${d.slug}`;
+          const isFirst = (w === 1 && d.slug === 'mon');
+          return {
+            id: pgId,
+            title: d.label,
+            published: true,
+            format: '16:9',
+            updatedAt: now,
+            slides: [
+              {
+                id: `${pgId}-s1`,
+                format: '16:9',
+                grid: 'dots',
+                cards: isFirst ? [
+                  {
+                    id: 'card-w1-mon-welcome',
+                    type: 'markdown',
+                    title: 'Week 1 / Monday',
+                    x: 64,
+                    y: 56,
+                    w: 560,
+                    h: 270,
+                    content: `# Week 1 — Monday Lecture\n\n- **Rich Markdown + MathJax:** $$\\sum \\mathbf{F} = m\\mathbf{a}, \\qquad \\sum \\mathbf{M}_O = I_O \\boldsymbol{\\alpha}$$\n- **Live Python + NumPy + Matplotlib** execution in browser\n- **Interactive Vector SVG Studio** & active stylus ink`
+                  },
+                  {
+                    id: 'card-w1-mon-code',
+                    type: 'code',
+                    title: 'Harmonic Response Demo',
+                    language: 'Python',
+                    x: 656,
+                    y: 56,
+                    w: 560,
+                    h: 360,
+                    code: getDefaultCodeTemplateForLanguage('Python'),
+                    dataFiles: [],
+                    outputImage: null,
+                    outputText: null
+                  }
+                ] : [],
+                strokes: []
+              }
+            ]
+          };
+        });
+
         sections.push({
           id: `sec-week-${w}`,
           title: `Week ${w}`,
@@ -1240,56 +1325,12 @@
               id: `sub-w${w}-lec`,
               title: 'Lectures',
               expanded: true,
-              pages: [
-                {
-                  id: `page-w${w}-mon`,
-                  title: 'Monday',
-                  published: true,
-                  format: '16:9',
-                  updatedAt: now,
-                  slides: [
-                    {
-                      id: `page-w${w}-mon-s1`,
-                      format: '16:9',
-                      grid: 'dots',
-                      cards: w === 1 ? [
-                        {
-                          id: 'card-w1-welcome',
-                          type: 'markdown',
-                          title: 'Lecture 1',
-                          x: 64,
-                          y: 56,
-                          w: 560,
-                          h: 270,
-                          content: `# Week 1 — Monday Lecture\n\n### Learning Objectives\n- Formulate equations of motion for 1-DOF mechanical systems\n- Evaluate natural frequency $\\omega_n = \\sqrt{k/m}$ and damping ratio $\\zeta = \\frac{c}{2\\sqrt{km}}$\n- Simulate step and harmonic responses interactively`
-                        }
-                      ] : [],
-                      strokes: []
-                    }
-                  ]
-                },
-                {
-                  id: `page-w${w}-wed`,
-                  title: 'Wednesday',
-                  published: true,
-                  format: '16:9',
-                  updatedAt: now,
-                  slides: [{ id: `page-w${w}-wed-s1`, format: '16:9', grid: 'dots', cards: [], strokes: [] }]
-                },
-                {
-                  id: `page-w${w}-fri`,
-                  title: 'Friday',
-                  published: true,
-                  format: '16:9',
-                  updatedAt: now,
-                  slides: [{ id: `page-w${w}-fri-s1`, format: '16:9', grid: 'dots', cards: [], strokes: [] }]
-                }
-              ]
+              pages: lecturePages
             },
             {
               id: `sub-w${w}-asgn`,
               title: 'Assignments',
-              expanded: false,
+              expanded: true,
               pages: [
                 {
                   id: `page-w${w}-asgn1`,
@@ -1297,7 +1338,15 @@
                   published: true,
                   format: 'a4',
                   updatedAt: now,
-                  slides: [{ id: `page-w${w}-asgn1-s1`, format: 'a4', grid: 'lines', cards: [], strokes: [] }]
+                  slides: [
+                    {
+                      id: `page-w${w}-asgn1-s1`,
+                      format: 'a4',
+                      grid: 'dots',
+                      cards: [],
+                      strokes: []
+                    }
+                  ]
                 }
               ]
             }
@@ -1308,51 +1357,61 @@
       return {
         courseId: 'ENGR101-15week-semester-template',
         courseTitle: 'ENGR 101 — Engineering Mechanics & Analysis',
-        iframePresets: JSON.parse(JSON.stringify(DEFAULT_IFRAME_PRESETS)),
+        exportedAt: new Date(now).toISOString(),
+        iframePresets: DEFAULT_IFRAME_PRESETS,
         sections
       };
     }
 
     /* -----------------------------------------------------------------------
-       2. GLOBAL APPLICATION STATE
+       3. INDEXEDDB + LEGACY LOCALSTORAGE MIGRATION & STARTUP INITIALIZATION
        ----------------------------------------------------------------------- */
-    const appState = {
-      notebook: null,
-      activeSectionId: 'sec-week-1',
-      activeSubsectionId: 'sub-w1-lec',
-      activePageId: 'page-w1-mon',
-      activeSlideIndex: 0,
+    function openEngNotesIDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error('IndexedDB is not supported in this browser'));
+          return;
+        }
+        const request = window.indexedDB.open(IDB_DB_NAME, 1);
+        request.onupgradeneeded = (event) => {
+          const db = event.target.result;
+          if (!db.objectStoreNames.contains(IDB_STORE_NAME)) {
+            db.createObjectStore(IDB_STORE_NAME);
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error || new Error('Failed to open IndexedDB'));
+      });
+    }
 
-      mode: 'instructor',
-      tool: 'select',
-      inkColor: '#0f172a',
-      inkWidth: 2.5,
-      penOnlyMode: false,
+    async function readNotebookFromIDB() {
+      try {
+        const db = await openEngNotesIDB();
+        return await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE_NAME, 'readonly');
+          const store = tx.objectStore(IDB_STORE_NAME);
+          const req = store.get(IDB_RECORD_KEY);
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (err) {
+        console.warn('IndexedDB read warning:', err);
+        return null;
+      }
+    }
 
-      presentationMode: false,
-      presentationInkActive: false,
+    async function writeNotebookToIDB(notebookObj) {
+      const db = await openEngNotesIDB();
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+        const store = tx.objectStore(IDB_STORE_NAME);
+        const req = store.put(notebookObj, IDB_RECORD_KEY);
+        req.onsuccess = () => resolve(true);
+        req.onerror = () => reject(req.error);
+      });
+    }
 
-      selectedCardId: null,
-      croppingCardId: null,
-      editingMarkdownCardId: null,
-      editingSvgCardId: null,
-      pendingCodeOutputCardId: null,
-      pendingCodeResourceCardId: null,
-
-      undoStack: [],
-      redoStack: [],
-
-      zoom: 0.85,
-      panX: 40,
-      panY: 20,
-
-      lassoSelection: null // { slideId, strokeIds: Set, bbox: {x,y,w,h} }
-    };
-
-    /* -----------------------------------------------------------------------
-       3. STORAGE & STARTUP INITIALIZATION
-       ----------------------------------------------------------------------- */
-    function loadNotebookFromLocalStorage() {
+    function loadLegacyNotebookFromLocalStorage() {
       const legacyKeys = [
         STORAGE_KEY,
         'engnotes_notebook_v4_3',
@@ -1370,29 +1429,41 @@
             }
           }
         } catch (err) {
-          console.warn('Storage parse warning:', err);
+          console.warn('Legacy localStorage parse warning:', err);
         }
       }
       return null;
     }
 
+    let idbSaveTimer = null;
     function saveNotebookToLocalStorage() {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState.notebook));
-        const lbl = document.getElementById('storage-status-label');
-        if (lbl) lbl.textContent = 'Saved ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-      } catch (err) {
-        console.warn('LocalStorage quota warning:', err);
-        showToast('Storage nearly full — consider exporting JSON backup');
-      }
+      // Debounced asynchronous IndexedDB write so stylus strokes and drags stay 60fps
+      clearTimeout(idbSaveTimer);
+      idbSaveTimer = setTimeout(async () => {
+        try {
+          await writeNotebookToIDB(appState.notebook);
+          const approxMb = (new Blob([JSON.stringify(appState.notebook)]).size / (1024 * 1024)).toFixed(1);
+          const lbl = document.getElementById('storage-status-label');
+          if (lbl) {
+            lbl.textContent = `IndexedDB (${approxMb} MB) • ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+          }
+        } catch (err) {
+          console.warn('IndexedDB save warning:', err);
+          // Fallback to localStorage only if notebook is small enough (< 4.5 MB)
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(appState.notebook));
+          } catch (_) {
+            showToast('Browser storage full — please export a JSON backup');
+          }
+        }
+      }, 180);
     }
 
-    async function autoDiscoverManifestIfFresh() {
+    async function autoDiscoverManifestIfFresh(hadExistingData) {
       const params = new URLSearchParams(window.location.search);
       const explicitManifest = params.get('manifest');
-      const hadLocalData = Boolean(loadNotebookFromLocalStorage());
 
-      const targetUrl = explicitManifest || (!hadLocalData ? './course-manifest.json' : null);
+      const targetUrl = explicitManifest || (!hadExistingData ? './course-manifest.json' : null);
       if (!targetUrl) return;
 
       try {
@@ -1447,7 +1518,20 @@
 
     async function initEngNotesApp() {
       try {
-        const stored = loadNotebookFromLocalStorage();
+        let stored = await readNotebookFromIDB();
+        let hadExistingData = Boolean(stored && Array.isArray(stored.sections) && stored.sections.length > 0);
+
+        // One-time automatic migration from legacy localStorage into IndexedDB
+        if (!hadExistingData) {
+          const legacyStored = loadLegacyNotebookFromLocalStorage();
+          if (legacyStored) {
+            stored = legacyStored;
+            hadExistingData = true;
+            await writeNotebookToIDB(stored).catch(() => {});
+            showToast('Migrated existing notebook to high-capacity IndexedDB');
+          }
+        }
+
         appState.notebook = stored || buildDefault15WeekNotebook();
         if (!ENABLE_STUDENT_VIEW) {
           appState.mode = 'instructor';
@@ -1463,7 +1547,8 @@
         setupGlobalPasteAndKeyboardShortcuts();
         fitActiveSlideToViewport();
 
-        await autoDiscoverManifestIfFresh();
+        await autoDiscoverManifestIfFresh(hadExistingData);
+        saveNotebookToLocalStorage();
       } catch (err) {
         console.error('EngNotes startup recovery:', err);
         appState.notebook = buildDefault15WeekNotebook();
