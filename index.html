@@ -1212,6 +1212,7 @@
   <input id="image-file-input" type="file" accept="image/*" class="hidden" onchange="handleImageFileInputSelected(event)" />
   <input id="code-output-file-input" type="file" accept="image/*" class="hidden" onchange="handleCodeOutputFileSelected(event)" />
   <input id="code-resource-file-input" type="file" accept=".csv,.txt,.dat,.tsv,.json" multiple class="hidden" onchange="handleCodeResourceFilesSelected(event)" />
+  <input id="iframe-snapshot-file-input" type="file" accept="image/*" class="hidden" onchange="handleIframeSnapshotFileSelected(event)" />
 
   <!-- Hidden Print Container for Vector PDF Export -->
   <div id="print-pages-container" class="hidden"></div>
@@ -1291,7 +1292,8 @@
       editingMarkdownCardId: null,
       editingSvgCardId: null,
       pendingCodeOutputCardId: null,
-      pendingCodeResourceCardId: null
+      pendingCodeResourceCardId: null,
+      pendingIframeSnapshotCardId: null
     };
 
     function buildDefault15WeekNotebook() {
@@ -2518,6 +2520,41 @@
         actions.appendChild(outPngBtn);
       }
 
+      if (card.type === 'iframe') {
+        const snapBtn = document.createElement('button');
+        snapBtn.type = 'button';
+        snapBtn.className = `px-2 py-0.5 rounded font-bold text-[10px] transition cursor-pointer ${
+          card.previewImage
+            ? 'bg-emerald-100 text-emerald-900 hover:bg-emerald-200'
+            : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+        }`;
+        snapBtn.textContent = card.previewImage ? '📷 PDF Snap ✓' : '📷 PDF Snap';
+        snapBtn.title = 'Attach a static screenshot fallback (card.previewImage) so this simulator prints cleanly in PDF exports';
+        snapBtn.onclick = (e) => {
+          e.stopPropagation();
+          appState.pendingIframeSnapshotCardId = card.id;
+          const inp = document.getElementById('iframe-snapshot-file-input');
+          if (inp) inp.click();
+        };
+        actions.appendChild(snapBtn);
+
+        if (card.previewImage) {
+          const clearSnapBtn = document.createElement('button');
+          clearSnapBtn.type = 'button';
+          clearSnapBtn.className = 'px-1.5 py-0.5 rounded bg-red-50 hover:bg-red-100 text-red-700 text-[10px] font-bold cursor-pointer';
+          clearSnapBtn.textContent = '✕ Snap';
+          clearSnapBtn.title = 'Remove stored PDF snapshot fallback';
+          clearSnapBtn.onclick = (e) => {
+            e.stopPropagation();
+            delete card.previewImage;
+            saveNotebookToLocalStorage();
+            renderActivePageSlides();
+            showToast('Cleared PDF snapshot fallback');
+          };
+          actions.appendChild(clearSnapBtn);
+        }
+      }
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'px-1.5 py-0.5 rounded text-slate-400 hover:text-red-600 text-[11px] font-bold cursor-pointer';
@@ -2690,6 +2727,31 @@
       el.appendChild(body);
       attachFourCornerResizeHandles(el, card);
       return el;
+    }
+
+    function handleIframeSnapshotFileSelected(e) {
+      const file = e.target && e.target.files && e.target.files[0];
+      e.target.value = '';
+      const cardId = appState.pendingIframeSnapshotCardId;
+      appState.pendingIframeSnapshotCardId = null;
+      if (!file || !cardId) return;
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        const pg = getActivePage();
+        if (!pg) return;
+        for (const sl of pg.slides) {
+          const found = (sl.cards || []).find(c => c.id === cardId);
+          if (found) {
+            found.previewImage = String(reader.result || '');
+            saveNotebookToLocalStorage();
+            renderActivePageSlides();
+            showToast('Saved PDF snapshot fallback for simulator card');
+            break;
+          }
+        }
+      };
+      reader.readAsDataURL(file);
     }
 
     function mapLanguageToPrismClass(language) {
@@ -4625,122 +4687,116 @@ json.dumps({
         arc:       { kind: 'arc',       x1: 150 + offset, y1: 160 + offset, x2: 260 + offset, y2: 110 + offset, cx: 195 + offset, cy: 105 + offset, arcArrow: true, stroke: '#800000', sw: 2.5 },
         spring:    { kind: 'spring',    x1: 90 + offset,  y1: 110 + offset, x2: 250 + offset, y2: 110 + offset, stroke: '#800000', sw: 3 },
         damper:    { kind: 'damper',    x1: 90 + offset,  y1: 150 + offset, x2: 250 + offset, y2: 150 + offset, stroke: '#475569', sw: 3 },
-        resistor:  { kind: 'resistor',  x1: 110 + offset, y1: 110 + offset, x2: 270 + offset, y2: 110 + offset, stroke: '#0f172a', sw: 3 },
-        capacitor: { kind: 'capacitor', x1: 140 + offset, y1: 70 + offset,  x2: 140 + offset, y2: 180 + offset, stroke: '#047857', sw: 3 },
-        inductor:  { kind: 'inductor',  x1: 110 + offset, y1: 110 + offset, x2: 270 + offset, y2: 110 + offset, stroke: '#1d4ed8', sw: 3 },
+        resistor:  { kind: 'resistor',  x1: 100 + offset, y1: 110 + offset, x2: 260 + offset, y2: 110 + offset, stroke: '#0f172a', sw: 3 },
+        capacitor: { kind: 'capacitor', x1: 100 + offset, y1: 140 + offset, x2: 260 + offset, y2: 140 + offset, stroke: '#047857', sw: 3 },
+        inductor:  { kind: 'inductor',  x1: 100 + offset, y1: 80 + offset,  x2: 260 + offset, y2: 80 + offset,  stroke: '#1d4ed8', sw: 3 },
         vsource:   { kind: 'vsource',   x1: 120 + offset, y1: 180 + offset, x2: 120 + offset, y2: 60 + offset,  stroke: '#800000', sw: 3 },
-        ground:    { kind: 'ground',    x: 220 + offset,  y: 170 + offset,  stroke: '#0f172a', sw: 2.5, rot: 0 },
-        rect:      { kind: 'rect',      x: 160 + offset,  y: 80 + offset,   w: 90, h: 70, stroke: '#800000', fill: '#fdf2f2', sw: 3, rot: 0 },
-        circle:    { kind: 'circle',    x: 210 + offset,  y: 120 + offset,  w: 60, h: 60, stroke: '#1d4ed8', fill: '#eff6ff', sw: 3 },
-        pin:       { kind: 'pin',       x: 150 + offset,  y: 140 + offset,  stroke: '#475569', fill: '#475569', sw: 2.5, rot: 0 },
-        roller:    { kind: 'roller',    x: 270 + offset,  y: 140 + offset,  stroke: '#475569', fill: 'none', sw: 2.5, rot: 0 },
-        text:      { kind: 'text',      x: 180 + offset,  y: 70 + offset,   text: '$F_1$', stroke: '#800000', sw: 1, rot: 0 }
+        ground:    { kind: 'ground',    x: 230 + offset,  y: 170 + offset,  stroke: '#0f172a', sw: 2.5, rot: 0 },
+        rect:      { kind: 'rect',      x: 160 + offset,  y: 75 + offset,   w: 110, h: 75, stroke: '#800000', fill: '#fdf2f2', sw: 3, rot: 0 },
+        circle:    { kind: 'circle',    x: 220 + offset,  y: 115 + offset,  w: 64,  h: 64, stroke: '#1d4ed8', fill: '#eff6ff', sw: 3 },
+        pin:       { kind: 'pin',       x: 180 + offset,  y: 145 + offset,  stroke: '#475569', fill: '#475569', sw: 2.5, rot: 0 },
+        roller:    { kind: 'roller',    x: 260 + offset,  y: 145 + offset,  stroke: '#475569', fill: 'none', sw: 2.5, rot: 0 },
+        text:      { kind: 'text',      x: 190 + offset,  y: 90 + offset,   text: '$\\theta$', stroke: '#800000', sw: 1, rot: 0 }
       };
-      const item = defaults[kind] || defaults.rect;
-      svgStudioState.items.push(item);
+      svgStudioState.items.push(defaults[kind] || defaults.rect);
       svgStudioState.selectedIndex = svgStudioState.items.length - 1;
       renderSvgStudioCanvas();
     }
 
-    function isTwoPointKind(kind) {
-      return ['line', 'arrow', 'arc', 'spring', 'damper', 'resistor', 'capacitor', 'inductor', 'vsource'].includes(kind);
-    }
-
-    function getSvgItemCenter(it) {
-      if (isTwoPointKind(it.kind)) {
-        return { x: Math.round((it.x1 + it.x2) / 2), y: Math.round((it.y1 + it.y2) / 2) };
-      }
-      if (it.kind === 'rect') {
-        return { x: Math.round(it.x + it.w / 2), y: Math.round(it.y + it.h / 2) };
-      }
-      return { x: Math.round(it.x), y: Math.round(it.y) };
-    }
-
-    function moveSelectedSvgElement(delta) {
-      const idx = svgStudioState.selectedIndex;
-      if (idx < 0 || idx >= svgStudioState.items.length) return;
-      const target = idx + delta;
-      if (target < 0 || target >= svgStudioState.items.length) return;
-      const [moved] = svgStudioState.items.splice(idx, 1);
-      svgStudioState.items.splice(target, 0, moved);
-      svgStudioState.selectedIndex = target;
-      renderSvgStudioCanvas();
-    }
-
-    function deleteSelectedSvgElement() {
-      const idx = svgStudioState.selectedIndex;
-      if (idx < 0 || idx >= svgStudioState.items.length) return;
-      svgStudioState.items.splice(idx, 1);
-      svgStudioState.selectedIndex = Math.min(idx, svgStudioState.items.length - 1);
-      renderSvgStudioCanvas();
-    }
-
-    function toggleSvgRawSourceEditor() {
-      const ta = document.getElementById('svg-raw-code-textarea');
-      if (!ta) return;
-      ta.classList.toggle('hidden');
-      if (!ta.classList.contains('hidden')) {
-        ta.value = svgStudioState.rawSvgOverride || compileSvgItemsToMarkup(svgStudioState.items);
-      }
-    }
-
-    function syncStudioFromRawSvg(val) {
-      svgStudioState.rawSvgOverride = val;
-      const stage = document.getElementById('svg-studio-stage');
-      if (stage) stage.innerHTML = val;
-    }
+    const TWO_POINT_KINDS = new Set(['line', 'arrow', 'spring', 'damper', 'resistor', 'capacitor', 'inductor', 'vsource']);
 
     function renderSvgStudioCanvas() {
       const stage = document.getElementById('svg-studio-stage');
+      const rawTa = document.getElementById('svg-raw-code-textarea');
       if (!stage) return;
 
-      const markup = svgStudioState.rawSvgOverride || compileSvgItemsToMarkup(svgStudioState.items);
-      stage.innerHTML = markup;
+      const compiledMarkup = svgStudioState.rawSvgOverride !== null
+        ? svgStudioState.rawSvgOverride
+        : compileSvgItemsToMarkup(svgStudioState.items);
 
-      const rawTa = document.getElementById('svg-raw-code-textarea');
-      if (rawTa && !rawTa.classList.contains('hidden')) {
-        rawTa.value = markup;
+      if (rawTa && document.activeElement !== rawTa) {
+        rawTa.value = compiledMarkup;
       }
 
+      stage.innerHTML = compiledMarkup;
       const svgEl = stage.querySelector('svg');
-      if (svgEl && !svgStudioState.rawSvgOverride) {
-        const svgNS = 'http://www.w3.org/2000/svg';
-        const children = Array.from(svgEl.children);
+      if (!svgEl || svgStudioState.rawSvgOverride !== null) {
+        syncSvgInspectorPanel();
+        return;
+      }
 
-        children.forEach((child, idx) => {
-          const item = svgStudioState.items[idx];
-          if (!item) return;
-          child.style.cursor = 'grab';
+      if (window.MathJax && window.MathJax.typesetPromise) {
+        window.MathJax.typesetPromise([stage]).catch(() => {});
+      }
 
-          child.addEventListener('pointerdown', (e) => {
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const children = Array.from(svgEl.children);
+
+      children.forEach((childEl, idx) => {
+        const it = svgStudioState.items[idx];
+        if (!it) return;
+
+        childEl.style.cursor = 'move';
+        childEl.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          svgStudioState.selectedIndex = idx;
+          renderSvgStudioCanvas();
+
+          const rect = svgEl.getBoundingClientRect();
+          const startX = e.clientX;
+          const startY = e.clientY;
+          const snapshot = JSON.parse(JSON.stringify(it));
+
+          const onMove = (ev) => {
+            const dx = Math.round(((ev.clientX - startX) / rect.width) * 460);
+            const dy = Math.round(((ev.clientY - startY) / rect.height) * 240);
+            if (it.kind === 'arc') {
+              it.x1 = snapshot.x1 + dx;
+              it.y1 = snapshot.y1 + dy;
+              it.x2 = snapshot.x2 + dx;
+              it.y2 = snapshot.y2 + dy;
+              it.cx = (snapshot.cx !== undefined ? snapshot.cx : Math.round((snapshot.x1 + snapshot.x2) / 2)) + dx;
+              it.cy = (snapshot.cy !== undefined ? snapshot.cy : Math.round((snapshot.y1 + snapshot.y2) / 2 - 40)) + dy;
+            } else if (TWO_POINT_KINDS.has(it.kind)) {
+              it.x1 = snapshot.x1 + dx;
+              it.y1 = snapshot.y1 + dy;
+              it.x2 = snapshot.x2 + dx;
+              it.y2 = snapshot.y2 + dy;
+            } else {
+              it.x = snapshot.x + dx;
+              it.y = snapshot.y + dy;
+            }
+            renderSvgStudioCanvas();
+          };
+          const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+          };
+          window.addEventListener('pointermove', onMove);
+          window.addEventListener('pointerup', onUp);
+        });
+      });
+
+      const sel = svgStudioState.items[svgStudioState.selectedIndex];
+      if (sel) {
+        const createControlHandle = (hx, hy, fillColor, onDragDelta) => {
+          const handle = document.createElementNS(svgNS, 'circle');
+          handle.setAttribute('cx', String(hx));
+          handle.setAttribute('cy', String(hy));
+          handle.setAttribute('r', '6.5');
+          handle.setAttribute('fill', fillColor);
+          handle.setAttribute('stroke', '#ffffff');
+          handle.setAttribute('stroke-width', '2');
+          handle.style.cursor = 'grab';
+          handle.addEventListener('pointerdown', (e) => {
             e.stopPropagation();
-            svgStudioState.selectedIndex = idx;
-            syncSvgInspectorFields();
-
             const rect = svgEl.getBoundingClientRect();
-            const startClientX = e.clientX;
-            const startClientY = e.clientY;
-            const snapshot = JSON.parse(JSON.stringify(item));
-
             const onMove = (ev) => {
-              const dx = Math.round(((ev.clientX - startClientX) / rect.width) * 460);
-              const dy = Math.round(((ev.clientY - startClientY) / rect.height) * 240);
-              if (isTwoPointKind(item.kind)) {
-                item.x1 = snapshot.x1 + dx;
-                item.y1 = snapshot.y1 + dy;
-                item.x2 = snapshot.x2 + dx;
-                item.y2 = snapshot.y2 + dy;
-                if (item.kind === 'arc') {
-                  item.cx = (snapshot.cx ?? Math.round((snapshot.x1 + snapshot.x2) / 2)) + dx;
-                  item.cy = (snapshot.cy ?? Math.round((snapshot.y1 + snapshot.y2) / 2 - 40)) + dy;
-                }
-              } else {
-                item.x = snapshot.x + dx;
-                item.y = snapshot.y + dy;
-              }
+              const nx = Math.round(((ev.clientX - rect.left) / rect.width) * 460);
+              const ny = Math.round(((ev.clientY - rect.top) / rect.height) * 240);
+              onDragDelta(nx, ny);
               renderSvgStudioCanvas();
             };
-
             const onUp = () => {
               window.removeEventListener('pointermove', onMove);
               window.removeEventListener('pointerup', onUp);
@@ -4748,241 +4804,199 @@ json.dumps({
             window.addEventListener('pointermove', onMove);
             window.addEventListener('pointerup', onUp);
           });
-        });
+          svgEl.appendChild(handle);
+        };
 
-        // Render interactive control points on the selected item
-        const selIdx = svgStudioState.selectedIndex;
-        const selItem = svgStudioState.items[selIdx];
-        if (selItem) {
-          const addControlHandle = (cx, cy, color, titleText, onDragDelta) => {
-            const c = document.createElementNS(svgNS, 'circle');
-            c.setAttribute('cx', String(cx));
-            c.setAttribute('cy', String(cy));
-            c.setAttribute('r', '7');
-            c.setAttribute('fill', color);
-            c.setAttribute('stroke', '#ffffff');
-            c.setAttribute('stroke-width', '2');
-            c.style.cursor = 'crosshair';
-            const titleEl = document.createElementNS(svgNS, 'title');
-            titleEl.textContent = titleText;
-            c.appendChild(titleEl);
-
-            c.addEventListener('pointerdown', (e) => {
-              e.stopPropagation();
-              const rect = svgEl.getBoundingClientRect();
-              const startClientX = e.clientX;
-              const startClientY = e.clientY;
-              const snapshot = JSON.parse(JSON.stringify(selItem));
-              const onMove = (ev) => {
-                const dx = Math.round(((ev.clientX - startClientX) / rect.width) * 460);
-                const dy = Math.round(((ev.clientY - startClientY) / rect.height) * 240);
-                onDragDelta(dx, dy, snapshot, ev);
-                renderSvgStudioCanvas();
-              };
-              const onUp = () => {
-                window.removeEventListener('pointermove', onMove);
-                window.removeEventListener('pointerup', onUp);
-              };
-              window.addEventListener('pointermove', onMove);
-              window.addEventListener('pointerup', onUp);
-            });
-            svgEl.appendChild(c);
-          };
-
-          if (isTwoPointKind(selItem.kind)) {
-            addControlHandle(selItem.x1, selItem.y1, '#d97706', 'Drag Start Point', (dx, dy, snap) => {
-              selItem.x1 = snap.x1 + dx;
-              selItem.y1 = snap.y1 + dy;
-            });
-            addControlHandle(selItem.x2, selItem.y2, '#d97706', 'Drag End Point / Rotate', (dx, dy, snap) => {
-              selItem.x2 = snap.x2 + dx;
-              selItem.y2 = snap.y2 + dy;
-            });
-            if (selItem.kind === 'arc') {
-              const curCx = selItem.cx !== undefined ? selItem.cx : Math.round((selItem.x1 + selItem.x2) / 2);
-              const curCy = selItem.cy !== undefined ? selItem.cy : Math.round((selItem.y1 + selItem.y2) / 2 - 40);
-              addControlHandle(curCx, curCy, '#0284c7', 'Drag Arc Curve Control Point', (dx, dy, snap) => {
-                const baseCx = snap.cx !== undefined ? snap.cx : Math.round((snap.x1 + snap.x2) / 2);
-                const baseCy = snap.cy !== undefined ? snap.cy : Math.round((snap.y1 + snap.y2) / 2 - 40);
-                selItem.cx = baseCx + dx;
-                selItem.cy = baseCy + dy;
-              });
-            }
-          } else if (selItem.kind === 'rect') {
-            addControlHandle(selItem.x + selItem.w, selItem.y + selItem.h, '#d97706', 'Drag to Resize Box', (dx, dy, snap) => {
-              selItem.w = Math.max(12, snap.w + dx);
-              selItem.h = Math.max(12, snap.h + dy);
-            });
-            const center = getSvgItemCenter(selItem);
-            addControlHandle(center.x, selItem.y - 18, '#0284c7', 'Drag to Rotate Shape', (dx, dy, snap, ev) => {
-              const rect = svgEl.getBoundingClientRect();
-              const mx = ((ev.clientX - rect.left) / rect.width) * 460;
-              const my = ((ev.clientY - rect.top) / rect.height) * 240;
-              const ang = Math.round((Math.atan2(my - center.y, mx - center.x) * 180) / Math.PI + 90);
-              selItem.rot = ang;
-            });
-          } else if (selItem.kind === 'circle') {
-            const r = Math.max(8, Math.round((selItem.w || 50) / 2));
-            addControlHandle(selItem.x + r, selItem.y, '#d97706', 'Drag to Resize Radius', (dx, dy, snap) => {
-              selItem.w = Math.max(12, (snap.w || 50) + dx * 2);
-              selItem.h = selItem.w;
-            });
-          } else if (['pin', 'roller', 'ground', 'text'].includes(selItem.kind)) {
-            addControlHandle(selItem.x + 26, selItem.y - 18, '#0284c7', 'Drag to Rotate Element', (dx, dy, snap, ev) => {
-              const rect = svgEl.getBoundingClientRect();
-              const mx = ((ev.clientX - rect.left) / rect.width) * 460;
-              const my = ((ev.clientY - rect.top) / rect.height) * 240;
-              const ang = Math.round((Math.atan2(my - selItem.y, mx - selItem.x) * 180) / Math.PI + 35);
-              selItem.rot = ang;
-            });
-          }
+        if (sel.kind === 'arc') {
+          const cx = sel.cx !== undefined ? sel.cx : Math.round((sel.x1 + sel.x2) / 2);
+          const cy = sel.cy !== undefined ? sel.cy : Math.round((sel.y1 + sel.y2) / 2 - 40);
+          createControlHandle(sel.x1, sel.y1, '#f59e0b', (nx, ny) => { sel.x1 = nx; sel.y1 = ny; });
+          createControlHandle(sel.x2, sel.y2, '#f59e0b', (nx, ny) => { sel.x2 = nx; sel.y2 = ny; });
+          createControlHandle(cx, cy, '#1d4ed8', (nx, ny) => { sel.cx = nx; sel.cy = ny; });
+        } else if (TWO_POINT_KINDS.has(sel.kind)) {
+          createControlHandle(sel.x1, sel.y1, '#f59e0b', (nx, ny) => { sel.x1 = nx; sel.y1 = ny; });
+          createControlHandle(sel.x2, sel.y2, '#f59e0b', (nx, ny) => { sel.x2 = nx; sel.y2 = ny; });
+        } else if (sel.kind === 'rect') {
+          createControlHandle(sel.x + sel.w, sel.y + sel.h, '#f59e0b', (nx, ny) => {
+            sel.w = Math.max(16, nx - sel.x);
+            sel.h = Math.max(16, ny - sel.y);
+          });
+        } else if (sel.kind === 'circle') {
+          const r = Math.max(8, Math.round((sel.w || 50) / 2));
+          createControlHandle(sel.x + r, sel.y, '#f59e0b', (nx, ny) => {
+            const newR = Math.max(8, Math.round(Math.hypot(nx - sel.x, ny - sel.y)));
+            sel.w = newR * 2;
+            sel.h = newR * 2;
+          });
+        } else {
+          const ring = document.createElementNS(svgNS, 'circle');
+          ring.setAttribute('cx', String(sel.x));
+          ring.setAttribute('cy', String(sel.y));
+          ring.setAttribute('r', '7');
+          ring.setAttribute('fill', 'none');
+          ring.setAttribute('stroke', '#f59e0b');
+          ring.setAttribute('stroke-width', '2.5');
+          svgEl.appendChild(ring);
         }
       }
 
-      if (window.MathJax && window.MathJax.typesetPromise) {
-        window.MathJax.typesetPromise([stage]).catch(() => {});
-      }
-
-      syncSvgInspectorFields();
+      syncSvgInspectorPanel();
     }
 
-    function syncSvgInspectorFields() {
-      const emptyEl = document.getElementById('svg-inspector-empty');
-      const fieldsEl = document.getElementById('svg-inspector-fields');
-      const layerActionsEl = document.getElementById('svg-layer-actions');
-      const item = svgStudioState.items[svgStudioState.selectedIndex];
+    function syncSvgInspectorPanel() {
+      const empty = document.getElementById('svg-inspector-empty');
+      const fields = document.getElementById('svg-inspector-fields');
+      const layerActions = document.getElementById('svg-layer-actions');
+      const it = svgStudioState.items[svgStudioState.selectedIndex];
 
-      if (!item) {
-        if (emptyEl) emptyEl.classList.remove('hidden');
-        if (fieldsEl) fieldsEl.classList.add('hidden');
-        if (layerActionsEl) layerActionsEl.classList.add('hidden');
+      if (!it) {
+        if (empty) empty.classList.remove('hidden');
+        if (fields) fields.classList.add('hidden');
+        if (layerActions) layerActions.classList.add('hidden');
         return;
       }
 
-      if (emptyEl) emptyEl.classList.add('hidden');
-      if (fieldsEl) fieldsEl.classList.remove('hidden');
-      if (layerActionsEl) layerActionsEl.classList.remove('hidden');
+      if (empty) empty.classList.add('hidden');
+      if (fields) fields.classList.remove('hidden');
+      if (layerActions) layerActions.classList.remove('hidden');
 
-      const xInp = document.getElementById('svg-prop-x');
-      const yInp = document.getElementById('svg-prop-y');
-      const wInp = document.getElementById('svg-prop-w');
-      const hInp = document.getElementById('svg-prop-h');
-      const wLbl = document.getElementById('svg-prop-w-lbl');
-      const hLbl = document.getElementById('svg-prop-h-lbl');
+      const isTwoPt = TWO_POINT_KINDS.has(it.kind) || it.kind === 'arc';
+      document.getElementById('svg-prop-x').value = isTwoPt ? it.x1 : it.x;
+      document.getElementById('svg-prop-y').value = isTwoPt ? it.y1 : it.y;
+
       const dim2Row = document.getElementById('svg-prop-dim2-row');
+      if (isTwoPt || it.kind === 'rect' || it.kind === 'circle') {
+        dim2Row.classList.remove('hidden');
+        document.getElementById('svg-prop-w-lbl').textContent = isTwoPt ? 'X2' : (it.kind === 'circle' ? 'Diameter' : 'Width');
+        document.getElementById('svg-prop-h-lbl').textContent = isTwoPt ? 'Y2' : (it.kind === 'circle' ? 'Height' : 'Height');
+        document.getElementById('svg-prop-w').value = isTwoPt ? it.x2 : (it.w || 50);
+        document.getElementById('svg-prop-h').value = isTwoPt ? it.y2 : (it.h || 50);
+      } else {
+        dim2Row.classList.add('hidden');
+      }
+
       const rotRow = document.getElementById('svg-prop-rot-row');
-      const rotInp = document.getElementById('svg-prop-rot');
+      if (rotRow) {
+        if (isTwoPt || it.kind === 'circle') rotRow.classList.add('hidden');
+        else {
+          rotRow.classList.remove('hidden');
+          document.getElementById('svg-prop-rot').value = it.rot || 0;
+        }
+      }
+
       const textRow = document.getElementById('svg-prop-text-row');
-      const textInp = document.getElementById('svg-prop-text');
+      if (it.kind === 'text') {
+        textRow.classList.remove('hidden');
+        document.getElementById('svg-prop-text').value = it.text || '';
+      } else {
+        textRow.classList.add('hidden');
+      }
+
       const arcRow = document.getElementById('svg-prop-arc-row');
-      const arcArrowChk = document.getElementById('svg-prop-arc-arrow');
-
-      if (isTwoPointKind(item.kind)) {
-        if (xInp) xInp.value = item.x1;
-        if (yInp) yInp.value = item.y1;
-        if (wLbl) wLbl.textContent = 'X2';
-        if (hLbl) hLbl.textContent = 'Y2';
-        if (wInp) wInp.value = item.x2;
-        if (hInp) hInp.value = item.y2;
-        if (dim2Row) dim2Row.classList.remove('hidden');
-        if (rotRow) rotRow.classList.add('hidden');
-      } else {
-        if (xInp) xInp.value = item.x;
-        if (yInp) yInp.value = item.y;
-        if (item.kind === 'rect' || item.kind === 'circle') {
-          if (wLbl) wLbl.textContent = item.kind === 'circle' ? 'Diameter' : 'Width';
-          if (hLbl) hLbl.textContent = 'Height';
-          if (wInp) wInp.value = item.w || 50;
-          if (hInp) hInp.value = item.h || 50;
-          if (dim2Row) dim2Row.classList.remove('hidden');
+      if (arcRow) {
+        if (it.kind === 'arc') {
+          arcRow.classList.remove('hidden');
+          document.getElementById('svg-prop-arc-arrow').checked = Boolean(it.arcArrow);
         } else {
-          if (dim2Row) dim2Row.classList.add('hidden');
-        }
-        if (item.kind === 'circle') {
-          if (rotRow) rotRow.classList.add('hidden');
-        } else {
-          if (rotRow) rotRow.classList.remove('hidden');
-          if (rotInp) rotInp.value = item.rot || 0;
+          arcRow.classList.add('hidden');
         }
       }
 
-      if (item.kind === 'text') {
-        if (textRow) textRow.classList.remove('hidden');
-        if (textInp) textInp.value = item.text || '';
-      } else {
-        if (textRow) textRow.classList.add('hidden');
+      document.getElementById('svg-prop-stroke').value = it.stroke || '#0f172a';
+      document.getElementById('svg-prop-sw').value = it.sw || 3;
+      if (it.fill && it.fill !== 'none') {
+        document.getElementById('svg-prop-fill').value = it.fill;
       }
-
-      if (item.kind === 'arc') {
-        if (arcRow) arcRow.classList.remove('hidden');
-        if (arcArrowChk) arcArrowChk.checked = Boolean(item.arcArrow);
-      } else {
-        if (arcRow) arcRow.classList.add('hidden');
-      }
-
-      const strokeInp = document.getElementById('svg-prop-stroke');
-      const swInp = document.getElementById('svg-prop-sw');
-      const fillInp = document.getElementById('svg-prop-fill');
-      if (strokeInp && item.stroke && item.stroke.startsWith('#')) strokeInp.value = item.stroke;
-      if (swInp) swInp.value = item.sw || 3;
-      if (fillInp && item.fill && item.fill.startsWith('#')) fillInp.value = item.fill;
     }
 
     function updateSelectedSvgProp(prop, rawVal) {
-      const item = svgStudioState.items[svgStudioState.selectedIndex];
-      if (!item) return;
+      const it = svgStudioState.items[svgStudioState.selectedIndex];
+      if (!it) return;
+      const isTwoPt = TWO_POINT_KINDS.has(it.kind) || it.kind === 'arc';
       const num = parseFloat(rawVal);
 
       if (prop === 'x' && !isNaN(num)) {
-        if (isTwoPointKind(item.kind)) item.x1 = num;
-        else item.x = num;
+        if (isTwoPt) it.x1 = num;
+        else it.x = num;
       } else if (prop === 'y' && !isNaN(num)) {
-        if (isTwoPointKind(item.kind)) item.y1 = num;
-        else item.y = num;
+        if (isTwoPt) it.y1 = num;
+        else it.y = num;
       } else if (prop === 'w' && !isNaN(num)) {
-        if (isTwoPointKind(item.kind)) item.x2 = num;
-        else { item.w = Math.max(8, num); if (item.kind === 'circle') item.h = item.w; }
+        if (isTwoPt) it.x2 = num;
+        else it.w = Math.max(8, num);
       } else if (prop === 'h' && !isNaN(num)) {
-        if (isTwoPointKind(item.kind)) item.y2 = num;
-        else item.h = Math.max(8, num);
+        if (isTwoPt) it.y2 = num;
+        else it.h = Math.max(8, num);
       } else if (prop === 'rot' && !isNaN(num)) {
-        item.rot = num;
-      } else if (prop === 'text') {
-        item.text = rawVal;
+        it.rot = num;
       } else if (prop === 'arcArrow') {
-        item.arcArrow = Boolean(rawVal);
+        it.arcArrow = Boolean(rawVal);
+      } else if (prop === 'text') {
+        it.text = rawVal;
       } else if (prop === 'stroke') {
-        item.stroke = rawVal;
+        it.stroke = rawVal;
       } else if (prop === 'sw' && !isNaN(num)) {
-        item.sw = num;
+        it.sw = Math.max(0.5, num);
       } else if (prop === 'fill') {
-        item.fill = rawVal;
+        it.fill = rawVal;
       }
 
       renderSvgStudioCanvas();
     }
 
+    function moveSelectedSvgElement(delta) {
+      const idx = svgStudioState.selectedIndex;
+      if (idx < 0 || idx >= svgStudioState.items.length) return;
+      const targetIdx = idx + delta;
+      if (targetIdx < 0 || targetIdx >= svgStudioState.items.length) return;
+
+      const [moved] = svgStudioState.items.splice(idx, 1);
+      svgStudioState.items.splice(targetIdx, 0, moved);
+      svgStudioState.selectedIndex = targetIdx;
+      renderSvgStudioCanvas();
+    }
+
+    function deleteSelectedSvgElement() {
+      if (svgStudioState.selectedIndex < 0) return;
+      svgStudioState.items.splice(svgStudioState.selectedIndex, 1);
+      svgStudioState.selectedIndex = Math.min(svgStudioState.selectedIndex, svgStudioState.items.length - 1);
+      renderSvgStudioCanvas();
+    }
+
+    function toggleSvgRawSourceEditor() {
+      const rawTa = document.getElementById('svg-raw-code-textarea');
+      if (rawTa) rawTa.classList.toggle('hidden');
+    }
+
+    function syncStudioFromRawSvg(markup) {
+      svgStudioState.rawSvgOverride = markup;
+      const stage = document.getElementById('svg-studio-stage');
+      if (stage) stage.innerHTML = markup;
+    }
+
     function saveSvgStudioToCanvas() {
-      const markup = svgStudioState.rawSvgOverride || compileSvgItemsToMarkup(svgStudioState.items);
-      const serializedItems = svgStudioState.rawSvgOverride ? [] : JSON.parse(JSON.stringify(svgStudioState.items));
+      const pg = getActivePage();
+      if (!pg) return;
+
+      const finalMarkup = svgStudioState.rawSvgOverride !== null
+        ? svgStudioState.rawSvgOverride
+        : compileSvgItemsToMarkup(svgStudioState.items);
 
       if (appState.editingSvgCardId) {
-        const pg = getActivePage();
-        if (pg) {
-          for (const sl of pg.slides) {
-            const found = (sl.cards || []).find(c => c.id === appState.editingSvgCardId);
-            if (found) {
-              found.svgMarkup = markup;
-              found.svgItems = serializedItems;
-              break;
-            }
+        for (const sl of pg.slides) {
+          const found = (sl.cards || []).find(c => c.id === appState.editingSvgCardId);
+          if (found) {
+            found.svgMarkup = finalMarkup;
+            found.svgItems = svgStudioState.rawSvgOverride === null
+              ? JSON.parse(JSON.stringify(svgStudioState.items))
+              : null;
+            break;
           }
         }
-        appState.editingSvgCardId = null;
         saveNotebookToLocalStorage();
         renderActivePageSlides();
         closeModal('svg-modal');
-        showToast('Updated Engineering Vector Diagram');
+        showToast('Updated Vector SVG Diagram');
         return;
       }
 
@@ -4992,34 +5006,35 @@ json.dumps({
         id: 'card-' + Date.now(),
         type: 'svg',
         title: 'Engineering Diagram',
-        svgMarkup: markup,
-        svgItems: serializedItems,
-        x: 90,
-        y: 80,
-        w: 480,
-        h: 260
+        x: 90 + (sl.cards.length % 4) * 22,
+        y: 80 + (sl.cards.length % 4) * 22,
+        w: 460,
+        h: 240,
+        svgMarkup: finalMarkup,
+        svgItems: svgStudioState.rawSvgOverride === null
+          ? JSON.parse(JSON.stringify(svgStudioState.items))
+          : null
       });
       saveNotebookToLocalStorage();
       renderActivePageSlides();
       closeModal('svg-modal');
-      showToast('Inserted Engineering Vector Diagram');
+      showToast('Inserted Vector SVG Diagram');
     }
 
     function openIframeModal() {
-      const box = document.getElementById('iframe-preset-buttons');
-      if (box) {
-        box.innerHTML = '';
-        const presets = (appState.notebook && appState.notebook.iframePresets) || DEFAULT_IFRAME_PRESETS;
-        presets.forEach(p => {
+      const presetsContainer = document.getElementById('iframe-preset-buttons');
+      if (presetsContainer) {
+        presetsContainer.innerHTML = '';
+        (appState.notebook.iframePresets || DEFAULT_IFRAME_PRESETS).forEach(p => {
           const btn = document.createElement('button');
           btn.type = 'button';
-          btn.className = 'px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-red-50 border border-slate-200 text-slate-800 font-semibold cursor-pointer';
+          btn.className = 'px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-red-50 hover:text-[#800000] border border-slate-200 font-semibold text-slate-700 cursor-pointer';
           btn.textContent = p.title;
           btn.onclick = () => {
             document.getElementById('iframe-title-input').value = p.title;
             document.getElementById('iframe-url-input').value = p.url;
           };
-          box.appendChild(btn);
+          presetsContainer.appendChild(btn);
         });
       }
       openModal('iframe-modal');
@@ -5039,15 +5054,33 @@ json.dumps({
         type: 'iframe',
         title,
         url,
-        x: 70,
-        y: 60,
-        w: 680,
-        h: 440
+        x: 60,
+        y: 50,
+        w: 760,
+        h: 480
       });
       saveNotebookToLocalStorage();
       renderActivePageSlides();
       closeModal('iframe-modal');
-      showToast(`Embedded "${title}"`);
+      showToast(`Embedded ${title}`);
+    }
+
+    function parseYouTubeVideoId(rawInput) {
+      const val = String(rawInput || '').trim();
+      if (!val) return '';
+      if (/^[a-zA-Z0-9_-]{11}$/.test(val)) return val;
+      try {
+        const u = new URL(val.startsWith('http') ? val : `https://${val}`);
+        if (u.hostname.includes('youtu.be')) {
+          return u.pathname.replace(/^\//, '').split('/')[0];
+        }
+        if (u.searchParams.get('v')) {
+          return u.searchParams.get('v');
+        }
+        const embedMatch = u.pathname.match(/\/(?:embed|shorts|v)\/([a-zA-Z0-9_-]{11})/);
+        if (embedMatch) return embedMatch[1];
+      } catch (_) {}
+      return val;
     }
 
     function openYouTubeModal() {
@@ -5058,39 +5091,22 @@ json.dumps({
       if (titleInp) titleInp.value = '';
       if (startInp) startInp.value = '';
       openModal('youtube-modal');
-      setTimeout(() => { if (idInp) idInp.focus(); }, 40);
-    }
-
-    function extractYouTubeVideoId(raw) {
-      const s = String(raw || '').trim();
-      if (!s) return '';
-      if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
-      const patterns = [
-        /[?&]v=([A-Za-z0-9_-]{11})/,
-        /youtu\.be\/([A-Za-z0-9_-]{11})/,
-        /youtube\.com\/embed\/([A-Za-z0-9_-]{11})/,
-        /youtube\.com\/shorts\/([A-Za-z0-9_-]{11})/
-      ];
-      for (const re of patterns) {
-        const m = s.match(re);
-        if (m && m[1]) return m[1];
-      }
-      return s.replace(/[^A-Za-z0-9_-]/g, '');
+      if (idInp) setTimeout(() => idInp.focus(), 50);
     }
 
     function insertYouTubeCardFromModal() {
       const sl = getTargetSlideForInsertion();
       if (!sl) return;
-      const rawId = (document.getElementById('yt-video-id-input')?.value || '').trim();
-      const videoId = extractYouTubeVideoId(rawId);
+      const rawId = (document.getElementById('yt-video-id-input').value || '').trim();
+      const videoId = parseYouTubeVideoId(rawId);
       if (!videoId) {
-        showToast('Please enter a YouTube Video ID or URL');
+        showToast('Please enter a valid YouTube Video ID or URL');
         return;
       }
-      const title = (document.getElementById('yt-title-input')?.value || '').trim() || `YouTube Video (${videoId})`;
-      const startSec = parseInt(document.getElementById('yt-start-input')?.value || '0', 10);
-      const startQuery = (!isNaN(startSec) && startSec > 0) ? `&start=${startSec}` : '';
-      const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&modestbranding=1${startQuery}`;
+      const title = (document.getElementById('yt-title-input').value || '').trim() || `YouTube (${videoId})`;
+      const startSec = Math.max(0, parseInt(document.getElementById('yt-start-input').value || '0', 10) || 0);
+      const startQuery = startSec > 0 ? `&start=${startSec}` : '';
+      const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0${startQuery}`;
 
       sl.cards.push({
         id: 'card-' + Date.now(),
@@ -5098,249 +5114,168 @@ json.dumps({
         title,
         url: embedUrl,
         x: 80 + (sl.cards.length % 4) * 20,
-        y: 70 + (sl.cards.length % 4) * 20,
+        y: 65 + (sl.cards.length % 4) * 20,
         w: 640,
         h: 360
       });
       saveNotebookToLocalStorage();
       renderActivePageSlides();
       closeModal('youtube-modal');
-      showToast(`Embedded "${title}"`);
+      showToast(`Embedded YouTube video (${videoId})`);
     }
 
     /* -----------------------------------------------------------------------
-       13. DUAL-REPOSITORY GITHUB PUBLISHING, JSON BACKUP & VECTOR PDF EXPORT
+       13. VECTOR PDF EXPORT, JSON BACKUPS & DUAL-REPO GITHUB SYNC
        ----------------------------------------------------------------------- */
-    function openSyncModal() {
-      try {
-        const prefs = JSON.parse(localStorage.getItem(GH_PREFS_KEY) || '{}');
-        if (prefs.owner) document.getElementById('gh-owner-input').value = prefs.owner;
-        if (prefs.repo) document.getElementById('gh-repo-input').value = prefs.repo;
-        if (prefs.path) document.getElementById('gh-path-input').value = prefs.path;
-        if (prefs.instructorRepo) document.getElementById('gh-instructor-repo-input').value = prefs.instructorRepo;
-        if (prefs.instructorPath) document.getElementById('gh-instructor-path-input').value = prefs.instructorPath;
-      } catch (_) {}
+    function exportToPDF() {
+      const pg = getActivePage();
+      const container = document.getElementById('print-pages-container');
+      if (!pg || !container) return;
 
-      let pubCount = 0;
-      let privCount = 0;
-      (appState.notebook.sections || []).forEach(sec => {
-        (sec.subsections || []).forEach(sub => {
-          (sub.pages || []).forEach(pg => {
-            if (pg.published === false) privCount++;
-            else pubCount++;
-          });
-        });
-      });
-      const badge = document.getElementById('manifest-published-badge');
-      const privBadge = document.getElementById('manifest-private-badge');
-      if (badge) badge.textContent = `${pubCount} Public`;
-      if (privBadge) privBadge.textContent = `${privCount} Private`;
-      openModal('sync-modal');
-    }
+      container.innerHTML = '';
 
-    function buildPublishedManifest() {
-      const includeInk = Boolean(document.getElementById('include-ink-in-manifest-chk')?.checked);
-      const cloned = JSON.parse(JSON.stringify(appState.notebook));
-      cloned.exportedAt = new Date().toISOString();
+      const firstFmt = (pg.slides[0] && pg.slides[0].format) || pg.format || '16:9';
+      const firstDims = PAGE_DIMENSIONS[firstFmt] || PAGE_DIMENSIONS['16:9'];
+      let pageSizeStyle = document.getElementById('dynamic-print-page-style');
+      if (!pageSizeStyle) {
+        pageSizeStyle = document.createElement('style');
+        pageSizeStyle.id = 'dynamic-print-page-style';
+        document.head.appendChild(pageSizeStyle);
+      }
+      pageSizeStyle.textContent = `@media print { @page { size: ${firstDims.width}px ${firstDims.height}px; margin: 0; } }`;
 
-      // Strip all pages marked Private (published === false) so student manifests never contain instructor-only keys
-      (cloned.sections || []).forEach(sec => {
-        (sec.subsections || []).forEach(sub => {
-          sub.pages = (sub.pages || []).filter(pg => pg.published !== false);
-          if (!includeInk) {
-            sub.pages.forEach(pg => {
-              (pg.slides || []).forEach(sl => { sl.strokes = []; });
-            });
+      pg.slides.forEach((slide) => {
+        const fmt = slide.format || pg.format || '16:9';
+        const dims = PAGE_DIMENSIONS[fmt] || PAGE_DIMENSIONS['16:9'];
+        const pageDiv = document.createElement('div');
+        pageDiv.className = `print-slide-page grid-${slide.grid || 'dots'}`;
+        pageDiv.style.width = dims.width + 'px';
+        pageDiv.style.height = dims.height + 'px';
+
+        const cardsLayer = document.createElement('div');
+        cardsLayer.className = 'cards-layer';
+        (slide.cards || []).forEach(card => {
+          const cardEl = createCardElement(card, slide);
+
+          if (card.type === 'iframe') {
+            const url = card.url || '';
+            const title = card.title || 'Interactive Simulator';
+            const ytMatch = url.match(/youtube(?:-nocookie)?\.com\/embed\/([A-Za-z0-9_-]{11})/);
+
+            if (card.previewImage) {
+              // 1. Stored high-res PDF snapshot fallback
+              cardEl.innerHTML = `
+                <div style="width:100%;height:100%;display:flex;flex-direction:column;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#ffffff;">
+                  <div style="flex:1;min-height:0;display:flex;align-items:center;justify-content:center;background:#f8fafc;overflow:hidden;">
+                    <img src="${card.previewImage}" alt="${escapeHtml(title)}" style="width:100%;height:100%;object-fit:contain;display:block;" />
+                  </div>
+                  <div style="padding:6px 12px;background:#f8fafc;border-top:1px solid #e2e8f0;color:#0f172a;font-size:11px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(title)}</strong>
+                    <span style="font-family:monospace;font-size:10px;color:#800000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(url)}</span>
+                  </div>
+                </div>`;
+            } else if (ytMatch) {
+              // 2. Automatic YouTube high-res thumbnail + watch link fallback
+              const vid = ytMatch[1];
+              const watchUrl = `https://www.youtube.com/watch?v=${vid}`;
+              cardEl.innerHTML = `
+                <div style="width:100%;height:100%;display:flex;flex-direction:column;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#0f172a;color:#ffffff;">
+                  <img src="https://i.ytimg.com/vi/${vid}/hqdefault.jpg" alt="${escapeHtml(title)}" style="width:100%;flex:1;min-height:0;object-fit:cover;display:block;" />
+                  <div style="padding:7px 12px;background:#f8fafc;border-top:1px solid #e2e8f0;color:#0f172a;font-size:11px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                    <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">▶ ${escapeHtml(title)}</strong>
+                    <span style="font-family:monospace;font-size:10px;color:#800000;white-space:nowrap;">${watchUrl}</span>
+                  </div>
+                </div>`;
+            } else {
+              // 3. Non-YouTube iframe without snapshot: keep iframe for same-origin paint,
+              //    and attach a subtle bottom URL bar + cross-origin backdrop fallback
+              const isCrossOrigin = (() => {
+                try {
+                  return new URL(url, window.location.href).origin !== window.location.origin;
+                } catch (_) {
+                  return true;
+                }
+              })();
+
+              if (isCrossOrigin) {
+                cardEl.innerHTML = `
+                  <div style="width:100%;height:100%;position:relative;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#f8fafc;display:flex;flex-direction:column;">
+                    <div style="flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;text-align:center;color:#334155;">
+                      <div style="font-size:24px;margin-bottom:6px;">🖥️</div>
+                      <div style="font-weight:700;font-size:14px;color:#0f172a;margin-bottom:4px;">${escapeHtml(title)}</div>
+                      <div style="font-size:11px;color:#64748b;max-width:85%;">Interactive Web Simulation (use <b>📷 PDF Snap</b> on the card header to embed a custom screenshot in PDF exports)</div>
+                      <iframe src="${escapeHtml(url)}" title="${escapeHtml(title)}" style="position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;"></iframe>
+                    </div>
+                    <div style="padding:6px 12px;background:#ffffff;border-top:1px solid #e2e8f0;font-family:monospace;font-size:10px;color:#800000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                      ${escapeHtml(url)}
+                    </div>
+                  </div>`;
+              }
+            }
           }
+
+          cardsLayer.appendChild(cardEl);
         });
+        pageDiv.appendChild(cardsLayer);
+
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('class', 'ink-svg-layer');
+        svg.setAttribute('viewBox', `0 0 ${dims.width} ${dims.height}`);
+        renderStrokesIntoSvg(svg, slide.strokes || []);
+        pageDiv.appendChild(svg);
+
+        container.appendChild(pageDiv);
       });
-      return cloned;
-    }
 
-    function buildInstructorManifest() {
-      const cloned = JSON.parse(JSON.stringify(appState.notebook));
-      cloned.exportedAt = new Date().toISOString();
-      return cloned;
-    }
+      if (window.Prism) {
+        try { Prism.highlightAllUnder(container); } catch (_) {}
+      }
 
-    function downloadPublishedManifest() {
-      const manifest = buildPublishedManifest();
-      const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'course-manifest.json';
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('Downloaded public student course-manifest.json');
-    }
+      const triggerPrint = () => {
+        // Wait for all <img> tags (snapshots & YouTube thumbnails) to finish decoding
+        const imgs = Array.from(container.querySelectorAll('img'));
+        const pendingImgs = imgs
+          .filter(img => !img.complete)
+          .map(img => new Promise(res => {
+            img.onload = res;
+            img.onerror = res;
+          }));
 
-    function downloadInstructorManifest() {
-      const manifest = buildInstructorManifest();
-      const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'instructor-manifest.json';
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('Downloaded full instructor-manifest.json (includes private pages)');
-    }
-
-    function saveGithubSyncPrefs() {
-      const owner = (document.getElementById('gh-owner-input').value || '').trim();
-      const repo = (document.getElementById('gh-repo-input').value || '').trim();
-      const path = (document.getElementById('gh-path-input').value || 'course-manifest.json').trim();
-      const instructorRepo = (document.getElementById('gh-instructor-repo-input').value || '').trim();
-      const instructorPath = (document.getElementById('gh-instructor-path-input').value || 'instructor-manifest.json').trim();
-
-      try {
-        localStorage.setItem(GH_PREFS_KEY, JSON.stringify({
-          owner,
-          repo,
-          path,
-          instructorRepo,
-          instructorPath
+        // Wait for any live <iframe> elements to finish loading + 450ms paint delay (2.5s cap)
+        const iframes = Array.from(container.querySelectorAll('iframe'));
+        const pendingIframes = iframes.map(ifr => new Promise(res => {
+          let settled = false;
+          const done = () => {
+            if (settled) return;
+            settled = true;
+            setTimeout(res, 450);
+          };
+          ifr.addEventListener('load', done, { once: true });
+          ifr.addEventListener('error', done, { once: true });
+          setTimeout(done, 2500);
         }));
-      } catch (_) {}
 
-      return {
-        owner,
-        repo,
-        path,
-        instructorRepo,
-        instructorPath,
-        token: (document.getElementById('gh-token-input').value || '').trim()
-      };
-    }
-
-    async function commitManifestFileToGithub({ owner, repo, path, token, manifestObj, commitMessage }) {
-      const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path}`;
-      let sha = null;
-      const getResp = await fetch(apiUrl, {
-        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' }
-      });
-      if (getResp.ok) {
-        const existing = await getResp.json();
-        sha = existing.sha || null;
-      }
-
-      const manifestStr = JSON.stringify(manifestObj, null, 2);
-      const b64Content = btoa(unescape(encodeURIComponent(manifestStr)));
-
-      const putResp = await fetch(apiUrl, {
-        method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/vnd.github+json',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          message: commitMessage,
-          content: b64Content,
-          ...(sha ? { sha } : {})
-        })
-      });
-
-      if (!putResp.ok) {
-        const errTxt = await putResp.text();
-        throw new Error(errTxt);
-      }
-    }
-
-    async function pushManifestToGithub(target = 'student') {
-      const prefs = saveGithubSyncPrefs();
-      const isInstructor = target === 'instructor';
-      const repo = isInstructor ? prefs.instructorRepo : prefs.repo;
-      const path = isInstructor ? prefs.instructorPath : prefs.path;
-
-      if (!prefs.owner || !repo || !prefs.token) {
-        if (isInstructor) downloadInstructorManifest();
-        else downloadPublishedManifest();
-        return;
-      }
-
-      try {
-        showToast(isInstructor
-          ? `Syncing full instructor manifest to ${repo}/${path}...`
-          : `Publishing public student manifest to ${repo}/${path}...`);
-
-        const manifestObj = isInstructor ? buildInstructorManifest() : buildPublishedManifest();
-        await commitManifestFileToGithub({
-          owner: prefs.owner,
-          repo,
-          path,
-          token: prefs.token,
-          manifestObj,
-          commitMessage: isInstructor
-            ? `Sync full instructor manifest (${path}) via EngNotes`
-            : `Publish public student manifest (${path}) via EngNotes`
+        Promise.all([...pendingImgs, ...pendingIframes]).then(() => {
+          requestAnimationFrame(() => {
+            window.print();
+            setTimeout(() => { container.innerHTML = ''; }, 500);
+          });
         });
+      };
 
-        showToast(isInstructor
-          ? `Synced full notebook (incl. 🔒 Private pages) to ${repo}!`
-          : `Published public student pages to ${repo}!`);
-      } catch (err) {
-        console.error('GitHub API push error:', err);
-        showToast(`GitHub push to ${repo} failed — check repo/token permissions`);
-      }
-    }
-
-    async function pushBothManifestsToGithub() {
-      const prefs = saveGithubSyncPrefs();
-      if (!prefs.owner || !prefs.token) {
-        showToast('Enter GitHub Owner and Personal Access Token first');
-        return;
-      }
-      if (!prefs.repo && !prefs.instructorRepo) {
-        showToast('Enter at least one repository name (Student or Instructor)');
-        return;
-      }
-
-      try {
-        const syncedTargets = [];
-        if (prefs.repo) {
-          showToast(`1/2 Publishing public student manifest to ${prefs.repo}...`);
-          await commitManifestFileToGithub({
-            owner: prefs.owner,
-            repo: prefs.repo,
-            path: prefs.path || 'course-manifest.json',
-            token: prefs.token,
-            manifestObj: buildPublishedManifest(),
-            commitMessage: `Publish public student manifest via EngNotes`
-          });
-          syncedTargets.push(prefs.repo);
-        }
-        if (prefs.instructorRepo) {
-          showToast(`2/2 Syncing full instructor manifest to ${prefs.instructorRepo}...`);
-          await commitManifestFileToGithub({
-            owner: prefs.owner,
-            repo: prefs.instructorRepo,
-            path: prefs.instructorPath || 'instructor-manifest.json',
-            token: prefs.token,
-            manifestObj: buildInstructorManifest(),
-            commitMessage: `Sync full instructor manifest via EngNotes`
-          });
-          syncedTargets.push(prefs.instructorRepo);
-        }
-
-        closeModal('sync-modal');
-        showToast(`Successfully synced: ${syncedTargets.join(' & ')}`);
-      } catch (err) {
-        console.error('Dual-repo GitHub sync error:', err);
-        showToast('Dual-repo sync failed — check repository names & token scope');
+      if (window.MathJax && window.MathJax.typesetPromise) {
+        window.MathJax.typesetPromise([container]).then(triggerPrint).catch(triggerPrint);
+      } else {
+        triggerPrint();
       }
     }
 
     function exportFullNotebookJson() {
-      const blob = new Blob([JSON.stringify(appState.notebook, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${(appState.notebook.courseId || 'engnotes').replace(/[^a-zA-Z0-9_-]/g, '_')}-backup.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      showToast('Exported full JSON backup (includes all public & private pages)');
+      const clone = JSON.parse(JSON.stringify(appState.notebook));
+      clone.exportedAt = new Date().toISOString();
+      downloadJsonObject(clone, `${slugify(clone.courseTitle || 'engnotes')}-full-backup.json`);
+      showToast('Downloaded full JSON backup (includes 🔒 Private pages)');
     }
 
     function handleImportFullJson(e) {
@@ -5350,23 +5285,225 @@ json.dumps({
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = JSON.parse(String(reader.result || ''));
-          if (parsed && Array.isArray(parsed.sections)) {
-            appState.notebook = parsed;
-            ensureValidSelectionPointers();
-            const titleInput = document.getElementById('course-title-input');
-            if (titleInput) titleInput.value = parsed.courseTitle || 'EngNotes Course';
-            saveNotebookToLocalStorage();
-            renderNotebookTree();
-            renderActivePageSlides();
-            fitActiveSlideToViewport();
-            showToast('Imported notebook JSON successfully');
+          const parsed = JSON.parse(String(reader.result || '{}'));
+          if (!parsed || !Array.isArray(parsed.sections)) {
+            throw new Error('Invalid EngNotes JSON format');
           }
+          appState.notebook = parsed;
+          ensureValidSelectionPointers();
+          const titleInput = document.getElementById('course-title-input');
+          if (titleInput) titleInput.value = appState.notebook.courseTitle || 'EngNotes Course';
+          saveNotebookToLocalStorage();
+          renderNotebookTree();
+          renderActivePageSlides();
+          fitActiveSlideToViewport();
+          showToast('Imported course notebook');
         } catch (err) {
-          showToast('Invalid JSON file');
+          showToast('Import failed: ' + err.message);
         }
       };
       reader.readAsText(file);
+    }
+
+    function buildPublishedManifestObject() {
+      const includeInk = document.getElementById('include-ink-in-manifest-chk')?.checked ?? true;
+      const clone = JSON.parse(JSON.stringify(appState.notebook));
+      clone.exportedAt = new Date().toISOString();
+      clone.manifestVisibility = 'public-student';
+      clone.sections = (clone.sections || []).map(sec => ({
+        ...sec,
+        subsections: (sec.subsections || []).map(sub => ({
+          ...sub,
+          pages: (sub.pages || [])
+            .filter(p => p.published !== false)
+            .map(p => ({
+              ...p,
+              slides: (p.slides || []).map(sl => ({
+                ...sl,
+                strokes: includeInk ? (sl.strokes || []) : []
+              }))
+            }))
+        })).filter(sub => (sub.pages || []).length > 0)
+      })).filter(sec => (sec.subsections || []).length > 0);
+      return clone;
+    }
+
+    function buildPrivateInstructorManifestObject() {
+      const clone = JSON.parse(JSON.stringify(appState.notebook));
+      clone.exportedAt = new Date().toISOString();
+      clone.manifestVisibility = 'private-instructor';
+      return clone;
+    }
+
+    function openSyncModal() {
+      let publicCount = 0;
+      let privateCount = 0;
+      (appState.notebook.sections || []).forEach(sec => {
+        (sec.subsections || []).forEach(sub => {
+          (sub.pages || []).forEach(p => {
+            if (p.published !== false) publicCount++;
+            else privateCount++;
+          });
+        });
+      });
+
+      const pubBadge = document.getElementById('manifest-published-badge');
+      const privBadge = document.getElementById('manifest-private-badge');
+      if (pubBadge) pubBadge.textContent = `${publicCount} Public Page${publicCount === 1 ? '' : 's'}`;
+      if (privBadge) privBadge.textContent = `${privateCount} Private Page${privateCount === 1 ? '' : 's'}`;
+
+      try {
+        const savedGh = JSON.parse(localStorage.getItem(GH_PREFS_KEY) || '{}');
+        if (savedGh.owner) document.getElementById('gh-owner-input').value = savedGh.owner;
+        if (savedGh.repo) document.getElementById('gh-repo-input').value = savedGh.repo;
+        if (savedGh.path) document.getElementById('gh-path-input').value = savedGh.path;
+        if (savedGh.instructorRepo) document.getElementById('gh-instructor-repo-input').value = savedGh.instructorRepo;
+        if (savedGh.instructorPath) document.getElementById('gh-instructor-path-input').value = savedGh.instructorPath;
+        if (savedGh.token) document.getElementById('gh-token-input').value = savedGh.token;
+      } catch (_) {}
+
+      openModal('sync-modal');
+    }
+
+    function downloadPublishedManifest() {
+      const manifest = buildPublishedManifestObject();
+      downloadJsonObject(manifest, 'course-manifest.json');
+      showToast('Downloaded public student course-manifest.json');
+    }
+
+    function downloadInstructorManifest() {
+      const manifest = buildPrivateInstructorManifestObject();
+      downloadJsonObject(manifest, 'instructor-manifest.json');
+      showToast('Downloaded private instructor-manifest.json');
+    }
+
+    function saveGitHubSyncPrefs() {
+      const owner = document.getElementById('gh-owner-input').value.trim();
+      const repo = document.getElementById('gh-repo-input').value.trim();
+      const path = document.getElementById('gh-path-input').value.trim() || 'course-manifest.json';
+      const instructorRepo = document.getElementById('gh-instructor-repo-input').value.trim();
+      const instructorPath = document.getElementById('gh-instructor-path-input').value.trim() || 'instructor-manifest.json';
+      const token = document.getElementById('gh-token-input').value.trim();
+
+      localStorage.setItem(GH_PREFS_KEY, JSON.stringify({
+        owner,
+        repo,
+        path,
+        instructorRepo,
+        instructorPath,
+        token
+      }));
+
+      return { owner, repo, path, instructorRepo, instructorPath, token };
+    }
+
+    async function pushSingleRepoManifest({ owner, repo, path, token, manifest, commitMessage }) {
+      const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path}`;
+      const headers = {
+        'Authorization': `Bearer ${token}`,
+        'Accept': 'application/vnd.github+json',
+        'Content-Type': 'application/json'
+      };
+
+      let sha = undefined;
+      const getResp = await fetch(apiUrl, { headers });
+      if (getResp.ok) {
+        const existing = await getResp.json();
+        sha = existing.sha;
+      }
+
+      const jsonStr = JSON.stringify(manifest, null, 2);
+      const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
+
+      const putResp = await fetch(apiUrl, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          message: commitMessage,
+          content: b64,
+          sha
+        })
+      });
+
+      if (!putResp.ok) {
+        const errBody = await putResp.text();
+        throw new Error(`${repo}/${path} (${putResp.status}): ${errBody.slice(0, 110)}`);
+      }
+    }
+
+    async function pushManifestToGithub(target = 'student') {
+      const prefs = saveGitHubSyncPrefs();
+      const isInstructor = target === 'instructor';
+      const targetRepo = isInstructor ? prefs.instructorRepo : prefs.repo;
+      const targetPath = isInstructor ? prefs.instructorPath : prefs.path;
+
+      if (!prefs.owner || !targetRepo || !prefs.token) {
+        showToast(`Please enter GitHub Owner, ${isInstructor ? 'Instructor' : 'Student'} Repository, and PAT`);
+        return;
+      }
+
+      const manifest = isInstructor ? buildPrivateInstructorManifestObject() : buildPublishedManifestObject();
+      const label = isInstructor ? 'Instructor Repo' : 'Student Repo';
+      showToast(`Syncing ${targetPath} to ${prefs.owner}/${targetRepo}...`);
+
+      try {
+        await pushSingleRepoManifest({
+          owner: prefs.owner,
+          repo: targetRepo,
+          path: targetPath,
+          token: prefs.token,
+          manifest,
+          commitMessage: isInstructor
+            ? `Sync private instructor notebook (${new Date().toLocaleDateString()})`
+            : `Publish public student course manifest (${new Date().toLocaleDateString()})`
+        });
+        showToast(`Synced ${label} (${prefs.owner}/${targetRepo}/${targetPath})!`);
+      } catch (err) {
+        showToast(`${label} sync error: ${err.message}`);
+      }
+    }
+
+    async function pushBothManifestsToGithub() {
+      const prefs = saveGitHubSyncPrefs();
+      if (!prefs.owner || !prefs.token) {
+        showToast('Please enter GitHub Owner and Personal Access Token');
+        return;
+      }
+      if (!prefs.repo && !prefs.instructorRepo) {
+        showToast('Please enter at least one target repository name');
+        return;
+      }
+
+      const tasks = [];
+      if (prefs.repo) {
+        tasks.push(pushSingleRepoManifest({
+          owner: prefs.owner,
+          repo: prefs.repo,
+          path: prefs.path,
+          token: prefs.token,
+          manifest: buildPublishedManifestObject(),
+          commitMessage: `Publish public student course manifest (${new Date().toLocaleDateString()})`
+        }));
+      }
+      if (prefs.instructorRepo) {
+        tasks.push(pushSingleRepoManifest({
+          owner: prefs.owner,
+          repo: prefs.instructorRepo,
+          path: prefs.instructorPath,
+          token: prefs.token,
+          manifest: buildPrivateInstructorManifestObject(),
+          commitMessage: `Sync private instructor notebook (${new Date().toLocaleDateString()})`
+        }));
+      }
+
+      showToast('Syncing repositories to GitHub...');
+      try {
+        await Promise.all(tasks);
+        showToast('Both Student & Instructor repositories synced to GitHub!');
+        closeModal('sync-modal');
+      } catch (err) {
+        showToast('GitHub sync error: ' + err.message);
+      }
     }
 
     function handleMergeManifestFile(e) {
@@ -5376,51 +5513,51 @@ json.dumps({
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const manifest = JSON.parse(String(reader.result || ''));
-          if (manifest && Array.isArray(manifest.sections)) {
-            mergeManifestIntoNotebook(manifest, false);
-            closeModal('sync-modal');
-            showToast('Merged manifest (local private pages & ink preserved)');
-          }
-        } catch (_) {
-          showToast('Invalid manifest JSON');
+          const manifest = JSON.parse(String(reader.result || '{}'));
+          mergeManifestIntoNotebook(manifest, true);
+          closeModal('sync-modal');
+          showToast('Merged manifest into local notebook');
+        } catch (err) {
+          showToast('Merge failed: ' + err.message);
         }
       };
       reader.readAsText(file);
     }
 
-    function mergeManifestIntoNotebook(manifest, replaceIfDefault) {
-      if (replaceIfDefault) {
-        appState.notebook = manifest;
-      } else {
-        manifest.sections.forEach(mSec => {
-          const existingSec = appState.notebook.sections.find(s => s.id === mSec.id);
-          if (!existingSec) {
-            appState.notebook.sections.push(mSec);
-          } else {
-            (mSec.subsections || []).forEach(mSub => {
-              const existingSub = (existingSec.subsections || []).find(sb => sb.id === mSub.id);
-              if (!existingSub) {
-                existingSec.subsections.push(mSub);
-              } else {
-                (mSub.pages || []).forEach(mPg => {
-                  const existingPg = (existingSub.pages || []).find(p => p.id === mPg.id);
-                  if (!existingPg) {
-                    existingSub.pages.push(mPg);
-                  }
-                });
-              }
-            });
-          }
-        });
+    function mergeManifestIntoNotebook(manifest, overwriteExisting) {
+      if (!manifest || !Array.isArray(manifest.sections)) return;
+      if (manifest.courseTitle) {
+        appState.notebook.courseTitle = manifest.courseTitle;
+        const titleInput = document.getElementById('course-title-input');
+        if (titleInput) titleInput.value = manifest.courseTitle;
       }
-      ensureValidSelectionPointers();
-      const titleInput = document.getElementById('course-title-input');
-      if (titleInput) titleInput.value = appState.notebook.courseTitle || 'EngNotes Course';
+
+      manifest.sections.forEach(mSec => {
+        let localSec = appState.notebook.sections.find(s => s.id === mSec.id);
+        if (!localSec) {
+          appState.notebook.sections.push(mSec);
+          return;
+        }
+        (mSec.subsections || []).forEach(mSub => {
+          let localSub = (localSec.subsections || []).find(sb => sb.id === mSub.id);
+          if (!localSub) {
+            localSec.subsections.push(mSub);
+            return;
+          }
+          (mSub.pages || []).forEach(mPage => {
+            const pIdx = (localSub.pages || []).findIndex(p => p.id === mPage.id);
+            if (pIdx === -1) {
+              localSub.pages.push(mPage);
+            } else if (overwriteExisting) {
+              localSub.pages[pIdx] = mPage;
+            }
+          });
+        });
+      });
+
       saveNotebookToLocalStorage();
       renderNotebookTree();
       renderActivePageSlides();
-      fitActiveSlideToViewport();
     }
 
     function resetToDefaultSemesterTemplate() {
@@ -5432,139 +5569,53 @@ json.dumps({
       renderNotebookTree();
       renderActivePageSlides();
       fitActiveSlideToViewport();
-      showToast('Reset to 15-week engineering course template');
-    }
-
-    function exportToPDF() {
-      const pg = getActivePage();
-      const printBox = document.getElementById('print-pages-container');
-      if (!pg || !printBox) return;
-      printBox.innerHTML = '';
-
-      pg.slides.forEach((slide, idx) => {
-        const dims = PAGE_DIMENSIONS[slide.format || pg.format || '16:9'] || PAGE_DIMENSIONS['16:9'];
-        const pageDiv = document.createElement('div');
-        pageDiv.className = `print-slide-page grid-${slide.grid || 'blank'}`;
-        pageDiv.style.width = dims.width + 'px';
-        pageDiv.style.height = dims.height + 'px';
-        pageDiv.dataset.printSlideIndex = String(idx);
-
-        const cardsLayer = document.createElement('div');
-        cardsLayer.className = 'cards-layer';
-        (slide.cards || []).forEach(card => {
-          cardsLayer.appendChild(createCardElement(card, slide));
-        });
-        pageDiv.appendChild(cardsLayer);
-
-        const svgNS = 'http://www.w3.org/2000/svg';
-        const svg = document.createElementNS(svgNS, 'svg');
-        svg.setAttribute('class', 'ink-svg-layer');
-        svg.setAttribute('viewBox', `0 0 ${dims.width} ${dims.height}`);
-        renderStrokesIntoSvg(svg, slide.strokes || []);
-        pageDiv.appendChild(svg);
-
-        printBox.appendChild(pageDiv);
-      });
-
-      if (window.Prism) {
-        try { Prism.highlightAllUnder(printBox); } catch (_) {}
-      }
-
-      const triggerPrintDialog = () => {
-        // 1. Replace YouTube embeds in the print clone with their high-res thumbnail + clickable link
-        //    (browsers never print cross-origin YouTube <video> players)
-        printBox.querySelectorAll('.card-iframe').forEach(cardEl => {
-          const iframe = cardEl.querySelector('iframe');
-          if (!iframe) return;
-          const src = iframe.getAttribute('src') || '';
-          const title = iframe.getAttribute('title') || 'Interactive Embed';
-          const ytMatch = src.match(/youtube(?:-nocookie)?\.com\/embed\/([A-Za-z0-9_-]{11})/);
-
-          if (ytMatch) {
-            const vid = ytMatch[1];
-            const watchUrl = `https://www.youtube.com/watch?v=${vid}`;
-            cardEl.innerHTML = `
-              <div style="width:100%;height:100%;display:flex;flex-direction:column;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#0f172a;color:#fff;">
-                <img src="https://i.ytimg.com/vi/${vid}/hqdefault.jpg" style="width:100%;flex:1;object-fit:cover;" />
-                <div style="padding:8px 12px;background:#f8fafc;color:#0f172a;font-size:12px;display:flex;justify-content:space-between;align-items:center;">
-                  <strong>▶ ${escapeHtml(title)}</strong>
-                  <span style="font-family:monospace;font-size:11px;color:#800000;">${watchUrl}</span>
-                </div>
-              </div>`;
-          }
-        });
-
-        // 2. Wait for all <img> elements (including newly injected YouTube thumbnails)
-        const imgs = Array.from(printBox.querySelectorAll('img'));
-        const pendingImgs = imgs
-          .filter(img => !img.complete)
-          .map(img => new Promise(res => {
-            img.onload = res;
-            img.onerror = res;
-          }));
-
-        // 3. Wait for remaining <iframe> elements to finish loading (with a 2.5s safety timeout)
-        const iframes = Array.from(printBox.querySelectorAll('iframe'));
-        const pendingIframes = iframes.map(ifr => new Promise(res => {
-          let settled = false;
-          const done = () => {
-            if (settled) return;
-            settled = true;
-            setTimeout(res, 450); // allow JS/canvas inside the iframe to paint after load
-          };
-          ifr.addEventListener('load', done, { once: true });
-          ifr.addEventListener('error', done, { once: true });
-          setTimeout(done, 2500);
-        }));
-
-        Promise.all([...pendingImgs, ...pendingIframes]).then(() => {
-          requestAnimationFrame(() => window.print());
-        });
-      };
-
-      if (window.MathJax && window.MathJax.typesetPromise) {
-        window.MathJax.typesetPromise([printBox])
-          .then(triggerPrintDialog)
-          .catch(triggerPrintDialog);
-      } else {
-        triggerPrintDialog();
-      }
+      showToast('Reset to clean 15-week semester template');
     }
 
     /* -----------------------------------------------------------------------
-       14. GLOBAL CLIPBOARD PASTE, KEYBOARD SHORTCUTS & MODAL UTILITIES
+       14. GLOBAL CLIPBOARD PASTE & KEYBOARD SHORTCUTS
        ----------------------------------------------------------------------- */
     function setupGlobalPasteAndKeyboardShortcuts() {
       window.addEventListener('paste', (e) => {
-        if (!e.clipboardData || !e.clipboardData.items) return;
-        for (const item of e.clipboardData.items) {
+        const activeTag = (document.activeElement && document.activeElement.tagName) || '';
+        if (['INPUT', 'TEXTAREA'].includes(activeTag)) return;
+
+        const items = (e.clipboardData && e.clipboardData.items) || [];
+        for (const item of items) {
           if (item.type && item.type.startsWith('image/')) {
             const file = item.getAsFile();
             if (file) {
               e.preventDefault();
               readImageFileAndInsertCard(file);
-              break;
+              return;
             }
           }
         }
       });
 
       window.addEventListener('keydown', (e) => {
-        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+        const activeTag = (document.activeElement && document.activeElement.tagName) || '';
+        const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag);
 
         if (appState.presentationMode) {
-          if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
-            e.preventDefault();
-            stepPresentationSlide(1);
-          } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-            e.preventDefault();
-            stepPresentationSlide(-1);
-          } else if (e.key === 'Escape') {
+          if (e.key === 'Escape') {
             e.preventDefault();
             exitPresentationMode();
+          } else if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+            if (!appState.presentationInkActive) {
+              e.preventDefault();
+              stepPresentationSlide(1);
+            }
+          } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+            if (!appState.presentationInkActive) {
+              e.preventDefault();
+              stepPresentationSlide(-1);
+            }
           }
           return;
         }
+
+        if (isTyping) return;
 
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
           e.preventDefault();
@@ -5578,55 +5629,80 @@ json.dumps({
           return;
         }
 
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          if (appState.selectedCardId) {
+            const pg = getActivePage();
+            if (pg) {
+              pg.slides.forEach(sl => {
+                sl.cards = (sl.cards || []).filter(c => c.id !== appState.selectedCardId);
+              });
+              appState.selectedCardId = null;
+              saveNotebookToLocalStorage();
+              renderActivePageSlides();
+            }
+          }
+          return;
+        }
+
         if (e.key.toLowerCase() === 'v') setTool('select');
         if (e.key.toLowerCase() === 'p') setTool('pen');
         if (e.key.toLowerCase() === 'h') setTool('highlighter');
         if (e.key.toLowerCase() === 'e') setTool('eraser');
         if (e.key.toLowerCase() === 'l') setTool('lasso');
-
-        if ((e.key === 'Delete' || e.key === 'Backspace') && appState.selectedCardId) {
-          const sl = getTargetSlideForInsertion();
-          if (sl) deleteCardFromSlide(sl, appState.selectedCardId);
-        }
       });
     }
 
+    /* -----------------------------------------------------------------------
+       15. UTILITY HELPERS (MODALS, DOWNLOADS, TOASTS)
+       ----------------------------------------------------------------------- */
     function openModal(id) {
-      const m = document.getElementById(id);
-      if (m) {
-        m.classList.remove('hidden');
-        m.classList.add('flex');
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.remove('hidden');
+        el.classList.add('flex');
       }
     }
 
     function closeModal(id) {
-      const m = document.getElementById(id);
-      if (m) {
-        m.classList.add('hidden');
-        m.classList.remove('flex');
+      const el = document.getElementById(id);
+      if (el) {
+        el.classList.add('hidden');
+        el.classList.remove('flex');
       }
     }
 
-    let toastTimeout = null;
-    function showToast(msg) {
-      const banner = document.getElementById('toast-banner');
-      if (!banner) return;
-      banner.textContent = msg;
-      banner.classList.remove('opacity-0');
-      banner.classList.add('opacity-100');
-      clearTimeout(toastTimeout);
-      toastTimeout = setTimeout(() => {
-        banner.classList.remove('opacity-100');
-        banner.classList.add('opacity-0');
-      }, 2800);
+    function downloadJsonObject(obj, filename) {
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function slugify(str) {
+      return String(str || 'engnotes').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'engnotes';
     }
 
     function escapeHtml(str) {
-      return String(str)
+      return String(str || '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast-banner');
+      if (!el) return;
+      el.textContent = msg;
+      el.style.opacity = '1';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.style.opacity = '0';
+      }, 2800);
     }
 
     window.addEventListener('DOMContentLoaded', initEngNotesApp);
