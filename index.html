@@ -1202,6 +1202,7 @@
       zoom: 1,
       panX: 0,
       panY: 0,
+      isPinching: false,
       selectedCardId: null,
       croppingCardId: null,
       lassoSelection: null,
@@ -1974,7 +1975,7 @@
       el.style.height = (card.h || 220) + 'px';
 
       el.addEventListener('pointerdown', (e) => {
-        if (isInkToolActive()) return;
+        if (isInkToolActive() || appState.isPinching) return;
         e.stopPropagation();
         if (appState.selectedCardId !== card.id) {
           appState.selectedCardId = card.id;
@@ -2349,7 +2350,7 @@
        ----------------------------------------------------------------------- */
     function attachCardDragBehavior(handleEl, cardEl, card) {
       handleEl.addEventListener('pointerdown', (e) => {
-        if (isInkToolActive() || e.button !== 0) return;
+        if (isInkToolActive() || appState.isPinching || e.button !== 0) return;
         if (['INPUT', 'SELECT', 'BUTTON', 'TEXTAREA'].includes(e.target.tagName)) return;
         e.stopPropagation();
 
@@ -2359,6 +2360,7 @@
         const origY = card.y || 0;
 
         const onMove = (ev) => {
+          if (appState.isPinching) return;
           const dx = (ev.clientX - startX) / appState.zoom;
           const dy = (ev.clientY - startY) / appState.zoom;
           card.x = Math.round(origX + dx);
@@ -2383,7 +2385,7 @@
         const h = document.createElement('div');
         h.className = `resize-handle handle-${corner} no-print`;
         h.addEventListener('pointerdown', (e) => {
-          if (isInkToolActive()) return;
+          if (isInkToolActive() || appState.isPinching) return;
           e.stopPropagation();
           e.preventDefault();
 
@@ -2396,6 +2398,7 @@
           const aspect = origW / Math.max(1, origH);
 
           const onMove = (ev) => {
+            if (appState.isPinching) return;
             const dx = (ev.clientX - startX) / appState.zoom;
             const dy = (ev.clientY - startY) / appState.zoom;
 
@@ -2615,8 +2618,18 @@
       };
 
       svg.addEventListener('pointerdown', (e) => {
-        if (!isInkToolActive()) return;
+        if (!isInkToolActive() || appState.isPinching) return;
         if (appState.penOnlyMode && e.pointerType === 'touch') return;
+        // Let two-finger touch gestures bubble up to the viewport pinch-to-zoom handler
+        if (e.pointerType === 'touch' && !e.isPrimary) {
+          if (currentPathEl) currentPathEl.remove();
+          if (lassoPolyEl) lassoPolyEl.remove();
+          drawing = false;
+          currentStroke = null;
+          currentPathEl = null;
+          lassoPolyEl = null;
+          return;
+        }
         e.stopPropagation();
         e.preventDefault();
         svg.setPointerCapture(e.pointerId);
@@ -2671,6 +2684,15 @@
 
       svg.addEventListener('pointermove', (e) => {
         if (!drawing) return;
+        if (appState.isPinching) {
+          if (currentPathEl) currentPathEl.remove();
+          if (lassoPolyEl) lassoPolyEl.remove();
+          drawing = false;
+          currentStroke = null;
+          currentPathEl = null;
+          lassoPolyEl = null;
+          return;
+        }
         const pt = getSlideCoords(e);
 
         if (currentStroke && currentStroke.isEraser) {
@@ -2833,7 +2855,7 @@
     }
 
     /* -----------------------------------------------------------------------
-       9. VIEWPORT ZOOM, PAN & PRESENTATION MODE
+       9. VIEWPORT ZOOM, PAN, TOUCH PINCH-TO-ZOOM & PRESENTATION MODE
        ----------------------------------------------------------------------- */
     function applyViewportTransform() {
       const stage = document.getElementById('workspace-stage');
@@ -2860,9 +2882,9 @@
       } else {
         const padX = 120;
         const padY = 110;
-        const scale = Math.min(1.15, Math.max(0.35, Math.min((vpW - padX) / dims.width, (vpH - padY) / dims.height)));
+        const scale = Math.min(1.15, Math.max(0.28, Math.min((vpW - padX) / dims.width, (vpH - padY) / dims.height)));
         appState.zoom = scale;
-        appState.panX = Math.max(20, (vpW - dims.width * scale) / 2 - 60 * scale);
+        appState.panX = Math.max(16, (vpW - dims.width * scale) / 2 - 60 * scale);
         appState.panY = 10;
       }
       applyViewportTransform();
@@ -2876,8 +2898,15 @@
         if (appState.presentationMode) return;
         e.preventDefault();
         if (e.ctrlKey || e.metaKey) {
+          const rect = vp.getBoundingClientRect();
+          const cx = e.clientX - rect.left;
+          const cy = e.clientY - rect.top;
           const factor = e.deltaY < 0 ? 1.08 : 0.92;
-          appState.zoom = Math.min(2.5, Math.max(0.25, appState.zoom * factor));
+          const nextZoom = Math.min(3.0, Math.max(0.22, appState.zoom * factor));
+          const ratio = nextZoom / appState.zoom;
+          appState.panX = cx - (cx - appState.panX) * ratio;
+          appState.panY = cy - (cy - appState.panY) * ratio;
+          appState.zoom = nextZoom;
         } else {
           appState.panX -= e.deltaX;
           appState.panY -= e.deltaY;
@@ -2888,8 +2917,85 @@
       let panning = false;
       let startX = 0, startY = 0, origPanX = 0, origPanY = 0;
 
+      // Track active touch points in capture phase so two-finger pinch-to-zoom works
+      // anywhere on the canvas (over cards, slides, or background) on phones & tablets
+      const activeTouches = new Map();
+      let pinchStartDist = 0;
+      let pinchStartZoom = 1;
+      let pinchStartPanX = 0;
+      let pinchStartPanY = 0;
+      let pinchStartMidX = 0;
+      let pinchStartMidY = 0;
+
+      const getTwoTouchMetrics = () => {
+        const pts = Array.from(activeTouches.values());
+        const p1 = pts[0];
+        const p2 = pts[1];
+        const rect = vp.getBoundingClientRect();
+        return {
+          dist: Math.hypot(p2.clientX - p1.clientX, p2.clientY - p1.clientY),
+          midX: ((p1.clientX + p2.clientX) / 2) - rect.left,
+          midY: ((p1.clientY + p2.clientY) / 2) - rect.top
+        };
+      };
+
       vp.addEventListener('pointerdown', (e) => {
-        if (appState.presentationMode) return;
+        if (e.pointerType === 'touch') {
+          activeTouches.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+          if (activeTouches.size === 2) {
+            appState.isPinching = true;
+            panning = false;
+            const m = getTwoTouchMetrics();
+            pinchStartDist = Math.max(10, m.dist);
+            pinchStartZoom = appState.zoom;
+            pinchStartPanX = appState.panX;
+            pinchStartPanY = appState.panY;
+            pinchStartMidX = m.midX;
+            pinchStartMidY = m.midY;
+            e.stopPropagation();
+            e.preventDefault();
+          }
+        }
+      }, true);
+
+      window.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+          activeTouches.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY });
+          if (activeTouches.size >= 2 && appState.isPinching) {
+            const m = getTwoTouchMetrics();
+            const scaleFactor = m.dist / pinchStartDist;
+            const nextZoom = Math.min(3.5, Math.max(0.22, pinchStartZoom * scaleFactor));
+            const ratio = nextZoom / pinchStartZoom;
+
+            // Zoom smoothly around the pinch center + follow two-finger pan
+            appState.panX = m.midX - (pinchStartMidX - pinchStartPanX) * ratio;
+            appState.panY = m.midY - (pinchStartMidY - pinchStartPanY) * ratio;
+            appState.zoom = nextZoom;
+            applyViewportTransform();
+            return;
+          }
+        }
+        if (!panning || appState.isPinching) return;
+        appState.panX = origPanX + (e.clientX - startX);
+        appState.panY = origPanY + (e.clientY - startY);
+        applyViewportTransform();
+      }, true);
+
+      const clearTouchPointer = (e) => {
+        if (e.pointerType === 'touch' && activeTouches.has(e.pointerId)) {
+          activeTouches.delete(e.pointerId);
+          if (activeTouches.size < 2) {
+            appState.isPinching = false;
+          }
+        }
+        panning = false;
+      };
+
+      window.addEventListener('pointerup', clearTouchPointer, true);
+      window.addEventListener('pointercancel', clearTouchPointer, true);
+
+      vp.addEventListener('pointerdown', (e) => {
+        if (appState.presentationMode || appState.isPinching) return;
         if (e.target === vp || e.target.id === 'workspace-stage') {
           appState.selectedCardId = null;
           appState.croppingCardId = null;
@@ -2902,14 +3008,6 @@
         }
       });
 
-      window.addEventListener('pointermove', (e) => {
-        if (!panning) return;
-        appState.panX = origPanX + (e.clientX - startX);
-        appState.panY = origPanY + (e.clientY - startY);
-        applyViewportTransform();
-      });
-
-      window.addEventListener('pointerup', () => { panning = false; });
       window.addEventListener('resize', () => fitActiveSlideToViewport());
     }
 
