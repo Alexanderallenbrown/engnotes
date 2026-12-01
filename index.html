@@ -644,10 +644,12 @@
         margin: 0;
       }
       html, body {
-        width: auto !important;
+        width: 100% !important;
         height: auto !important;
+        min-height: 0 !important;
         overflow: visible !important;
         background: #ffffff !important;
+        display: block !important;
       }
       #top-navbar,
       #workspace-viewport,
@@ -661,13 +663,25 @@
       }
       #print-pages-container {
         display: block !important;
+        position: static !important;
+        width: 100% !important;
+        overflow: visible !important;
       }
       .print-slide-page {
-        position: relative;
-        page-break-after: always;
-        break-after: page;
-        overflow: hidden;
-        background: #ffffff !important;
+        position: relative !important;
+        display: block !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+        page-break-after: always !important;
+        break-after: page !important;
+        overflow: hidden !important;
+        background-color: #ffffff !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      .print-slide-page:last-child {
+        page-break-after: auto !important;
+        break-after: auto !important;
       }
       .print-slide-page .note-card,
       .print-slide-page .note-card.selected-card {
@@ -705,8 +719,12 @@
       <span id="breadcrumb-label" class="text-xs font-semibold text-slate-600 truncate max-w-[160px] sm:max-w-[260px]">Week 1 / Monday</span>
     </div>
 
-    <!-- Center: Slide Format (16:9 / A4) & Engineering Paper Grid -->
+    <!-- Center: Slide Format (16:9 / A4), Visibility & Engineering Paper Grid -->
     <div class="flex items-center gap-1.5 shrink-0">
+      <button id="page-publish-toggle-btn" type="button" onclick="toggleActivePagePublished()" class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold cursor-pointer transition flex items-center gap-1" title="Toggle whether this page is included in public student manifests or kept private (Instructor Only)">
+        <span>🌐 Public</span>
+      </button>
+
       <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px] font-bold">
         <button id="fmt-16-9-btn" type="button" onclick="setActiveSlideFormat('16:9')" class="px-2.5 py-1 rounded-md bg-white text-[#800000] shadow-2xs transition cursor-pointer" title="16:9 Widescreen Lecture Slide">16:9</button>
         <button id="fmt-a4-btn" type="button" onclick="setActiveSlideFormat('a4')" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer" title="A4 Portrait Worksheet">A4</button>
@@ -725,11 +743,11 @@
     <div class="flex items-center gap-1.5 shrink-0">
       <span id="storage-status-label" class="text-[10px] font-medium text-slate-400 hidden xl:inline mr-1">IndexedDB Ready</span>
 
-      <button type="button" onclick="openSyncModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer" title="GitHub Pages Course Manifest Sync">
+      <button type="button" onclick="openSyncModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer" title="GitHub Pages Dual-Repository Manifest Sync">
         ☁ Sync
       </button>
 
-      <button type="button" onclick="exportToPDF()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer hidden sm:inline-flex" title="Export Vector PDF">
+      <button type="button" onclick="exportToPDF()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer hidden sm:inline-flex" title="Export Entire Active Slide Deck to Vector PDF">
         PDF
       </button>
 
@@ -752,8 +770,8 @@
       <input id="course-title-input" type="text" value="ENGR 000 — Made Up Engineering Course" onchange="updateCourseTitle(this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-[#800000]" />
       <div class="flex items-center gap-1.5">
         <button type="button" onclick="addNewSection()" class="flex-1 py-1.5 rounded-lg text-white text-[11px] font-bold shadow-2xs cursor-pointer" style="background-color:#800000;">+ New Unit</button>
-        <button type="button" onclick="exportFullNotebookJson()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer" title="Export Full Backup JSON">↓ JSON</button>
-        <button type="button" onclick="document.getElementById('import-json-input').click()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer" title="Import Backup JSON">↑ JSON</button>
+        <button type="button" onclick="exportFullNotebookJson()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer" title="Export Full Backup JSON (Includes Private Instructor Pages)">↓ JSON</button>
+        <button type="button" onclick="document.getElementById('import-json-input').click()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer" title="Import Full Backup JSON">↑ JSON</button>
       </div>
     </div>
 
@@ -832,7 +850,7 @@
       <div class="h-5 w-px bg-slate-200 mx-0.5"></div>
 
       <!-- Slide & Zoom Controls -->
-      <button type="button" onclick="addSlideToActivePage()" class="dock-btn font-bold text-[#800000]" title="Append New Slide to Current Document">+ Slide</button>
+      <button type="button" onclick="addSlideToActivePage()" class="dock-btn font-bold text-[#800000]" title="Insert New Slide Directly Below Selected Slide">+ Slide</button>
       <button type="button" onclick="fitActiveSlideToViewport()" class="dock-btn" title="Fit Slide to Screen">⊡</button>
     </div>
   </div>
@@ -1100,56 +1118,90 @@
     </div>
   </div>
 
-  <!-- GitHub Pages Publishing & Manifest Sync Modal -->
+  <!-- GitHub Pages Publishing & Dual-Repository Manifest Sync Modal -->
   <div id="sync-modal" class="modal-backdrop fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-[100] hidden items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
         <div>
-          <h3 class="font-bold text-slate-900 text-base">EngNotes Course Publishing &amp; Sync</h3>
-          <p class="text-xs text-slate-500">Publish course manifests to GitHub Pages or merge imported JSON bundles</p>
+          <h3 class="font-bold text-slate-900 text-base">EngNotes Dual-Repository Publishing &amp; Sync</h3>
+          <p class="text-xs text-slate-500">Sync public student pages and private instructor pages to separate GitHub repositories</p>
         </div>
         <button type="button" onclick="closeModal('sync-modal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer">✕</button>
       </div>
-      <div class="p-5 space-y-4 text-xs">
-        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="font-bold text-slate-800">Course Manifest Status</span>
-            <span id="manifest-published-badge" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">0 Published Pages</span>
-          </div>
-          <p class="text-slate-600 leading-relaxed">
-            When hosted on GitHub Pages, EngNotes automatically fetches <code>./course-manifest.json</code> on startup for visitors with a fresh browser cache.
-          </p>
-          <label class="inline-flex items-center gap-2 pt-1 font-semibold text-slate-700 cursor-pointer">
-            <input id="include-ink-in-manifest-chk" type="checkbox" checked class="accent-[#800000]" />
-            <span>Include handwritten stylus annotations in published manifest</span>
-          </label>
-        </div>
 
+      <div class="p-5 space-y-4 text-xs overflow-y-auto">
+        <!-- Shared GitHub Account Credentials -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block font-semibold text-slate-700 mb-1">GitHub Owner / Username</label>
             <input id="gh-owner-input" type="text" placeholder="e.g., alexanderallenbrown" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-[#800000]" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Repository Name</label>
-            <input id="gh-repo-input" type="text" placeholder="e.g., engnotes-course" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:border-[#800000]" />
+            <label class="block font-semibold text-slate-700 mb-1">GitHub Personal Access Token (PAT)</label>
+            <input id="gh-token-input" type="password" placeholder="ghp_... (repo scope)" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#800000]" />
           </div>
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">Manifest Path</label>
-            <input id="gh-path-input" type="text" value="course-manifest.json" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#800000]" />
+        </div>
+
+        <!-- Repository 1: Public Student Manifest -->
+        <div class="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-emerald-950">1. Main Student Repository (Public Pages Only)</span>
+            <span id="manifest-published-badge" class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">0 Public</span>
           </div>
-          <div>
-            <label class="block font-semibold text-slate-700 mb-1">GitHub Personal Access Token (Optional)</label>
-            <input id="gh-token-input" type="password" placeholder="ghp_..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#800000]" />
+          <p class="text-slate-600 leading-relaxed">
+            Strips all <b>🔒 Private</b> pages before publishing so students only receive released lectures and assignments.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Student Repository Name</label>
+              <input id="gh-repo-input" type="text" placeholder="e.g., ME377_FA26" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs focus:outline-none focus:border-[#800000]" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Student Manifest Path</label>
+              <input id="gh-path-input" type="text" value="course-manifest.json" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-[#800000]" />
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <label class="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+              <input id="include-ink-in-manifest-chk" type="checkbox" checked class="accent-[#800000]" />
+              <span>Include stylus ink on public pages</span>
+            </label>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="downloadPublishedManifest()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold cursor-pointer">↓ Student JSON</button>
+              <button type="button" onclick="pushManifestToGithub('student')" class="px-3.5 py-1.5 rounded-lg text-white text-xs font-bold shadow-2xs cursor-pointer" style="background-color:#800000;">↑ Publish Student Repo</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Repository 2: Private Instructor Manifest -->
+        <div class="p-3.5 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-bold text-amber-950">2. Instructor Repository (All Pages + 🔒 Private Keys)</span>
+            <span id="manifest-private-badge" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[11px]">0 Private</span>
+          </div>
+          <p class="text-slate-600 leading-relaxed">
+            Syncs your complete notebook—including <b>🔒 Private</b> pages, solution keys, and all ink—to a private GitHub repository for multi-device instructor access.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Instructor Repository Name</label>
+              <input id="gh-instructor-repo-input" type="text" placeholder="e.g., ME377_FA26_Instructor" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs focus:outline-none focus:border-[#800000]" />
+            </div>
+            <div>
+              <label class="block font-semibold text-slate-700 mb-1">Instructor Manifest Path</label>
+              <input id="gh-instructor-path-input" type="text" value="instructor-manifest.json" class="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-[#800000]" />
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <button type="button" onclick="downloadInstructorManifest()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold cursor-pointer">↓ Instructor JSON</button>
+            <button type="button" onclick="pushManifestToGithub('instructor')" class="px-3.5 py-1.5 rounded-lg bg-amber-800 hover:bg-amber-900 text-white text-xs font-bold shadow-2xs cursor-pointer">↑ Sync Instructor Repo</button>
           </div>
         </div>
       </div>
-      <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="downloadPublishedManifest()" class="px-3.5 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold cursor-pointer">↓ Download Manifest</button>
-          <button type="button" onclick="document.getElementById('merge-manifest-input').click()" class="px-3.5 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold cursor-pointer">↑ Merge Manifest</button>
-        </div>
-        <button type="button" onclick="pushManifestToGithub()" class="px-4 py-2 rounded-lg text-white text-xs font-bold shadow-2xs cursor-pointer" style="background-color:#800000;">↑ Publish to GitHub</button>
+
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <button type="button" onclick="document.getElementById('merge-manifest-input').click()" class="px-3.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold cursor-pointer">↑ Merge Manifest File</button>
+        <button type="button" onclick="pushBothManifestsToGithub()" class="px-4 py-2 rounded-lg text-white text-xs font-bold shadow-2xs cursor-pointer" style="background-color:#800000;">↑ Sync Both Repositories</button>
       </div>
     </div>
   </div>
@@ -1650,7 +1702,8 @@
       const pg = getActivePage();
       const breadcrumb = document.getElementById('breadcrumb-label');
       if (breadcrumb && sec && pg) {
-        breadcrumb.textContent = `${sec.title} / ${pg.title}`;
+        const privTag = pg.published === false ? ' [🔒 Private]' : '';
+        breadcrumb.textContent = `${sec.title} / ${pg.title}${privTag}`;
       }
 
       appState.notebook.sections.forEach(section => {
@@ -1735,26 +1788,58 @@
 
             (sub.pages || []).forEach(page => {
               const isSelected = page.id === appState.activePageId;
+              const isPrivate = page.published === false;
               const row = document.createElement('div');
               row.className = `group flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition ${
                 isSelected
                   ? 'font-bold text-[#800000] border-l-4 border-[#800000] bg-[#fdf2f2]'
-                  : 'text-slate-700 hover:bg-slate-50 font-medium'
+                  : isPrivate
+                    ? 'text-slate-600 bg-amber-50/40 hover:bg-amber-50 font-medium'
+                    : 'text-slate-700 hover:bg-slate-50 font-medium'
               }`;
               row.onclick = () => selectNotebookPage(section.id, sub.id, page.id);
 
+              const titleWrap = document.createElement('div');
+              titleWrap.className = 'flex items-center gap-1.5 min-w-0 pr-1';
+
+              if (isPrivate) {
+                const lockBadge = document.createElement('span');
+                lockBadge.className = 'text-[10px] shrink-0 px-1 py-0.2 rounded bg-amber-100 text-amber-800 font-bold';
+                lockBadge.textContent = '🔒';
+                lockBadge.title = 'Private (Instructor Only — excluded from student manifest)';
+                titleWrap.appendChild(lockBadge);
+              }
+
               const pTitle = document.createElement('span');
-              pTitle.className = 'truncate pr-1';
+              pTitle.className = 'truncate';
               pTitle.textContent = page.title;
+              titleWrap.appendChild(pTitle);
 
               const pControls = document.createElement('div');
-              pControls.className = 'flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition shrink-0';
+              pControls.className = `flex items-center gap-0.5 ${isPrivate ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition shrink-0`;
+
+              const visBtn = document.createElement('button');
+              visBtn.type = 'button';
+              visBtn.className = `text-[10px] px-1 rounded cursor-pointer ${
+                isPrivate
+                  ? 'text-amber-700 hover:bg-amber-100 font-bold'
+                  : 'text-slate-400 hover:text-emerald-700 hover:bg-emerald-50'
+              }`;
+              visBtn.textContent = isPrivate ? '🔒' : '🌐';
+              visBtn.title = isPrivate
+                ? 'Private (Instructor Only) — click to make Public for students'
+                : 'Public (Included in student manifest) — click to make Instructor Only';
+              visBtn.onclick = (e) => {
+                e.stopPropagation();
+                togglePagePublishedState(page);
+              };
+              pControls.appendChild(visBtn);
 
               const dupBtn = document.createElement('button');
               dupBtn.type = 'button';
               dupBtn.className = 'text-[11px] text-slate-400 hover:text-[#800000] px-1 rounded hover:bg-red-50 cursor-pointer';
               dupBtn.textContent = '⧉';
-              dupBtn.title = 'Duplicate Page';
+              dupBtn.title = 'Duplicate Page (Create private solution/key copy)';
               dupBtn.onclick = (e) => {
                 e.stopPropagation();
                 duplicatePageInSubsection(section.id, sub.id, page.id);
@@ -1783,7 +1868,7 @@
               };
               pControls.appendChild(delPgBtn);
 
-              row.appendChild(pTitle);
+              row.appendChild(titleWrap);
               row.appendChild(pControls);
               body.appendChild(row);
             });
@@ -1794,6 +1879,25 @@
 
         container.appendChild(secWrap);
       });
+    }
+
+    function togglePagePublishedState(page) {
+      if (!page) return;
+      page.published = (page.published === false);
+      page.updatedAt = Date.now();
+      saveNotebookToLocalStorage();
+      renderNotebookTree();
+      updateTopNavbarControls();
+      showToast(
+        page.published
+          ? `"${page.title}" is now 🌐 Public (included in student manifests)`
+          : `"${page.title}" is now 🔒 Private (Instructor Only — synced only to instructor repo)`
+      );
+    }
+
+    function toggleActivePagePublished() {
+      const pg = getActivePage();
+      if (pg) togglePagePublishedState(pg);
     }
 
     function duplicatePageInSubsection(sectionId, subsectionId, pageId) {
@@ -1808,7 +1912,8 @@
       const clone = JSON.parse(JSON.stringify(original));
       const stamp = Date.now();
       clone.id = `page-copy-${stamp}`;
-      clone.title = `${original.title} (Copy)`;
+      clone.title = `${original.title} (Instructor Copy)`;
+      clone.published = false; // Default duplicated copies to Private Instructor-Only
       clone.updatedAt = stamp;
       (clone.slides || []).forEach((sl, sIdx) => {
         sl.id = `${clone.id}-s${sIdx + 1}`;
@@ -1823,7 +1928,7 @@
       sub.pages.splice(idx + 1, 0, clone);
       selectNotebookPage(sectionId, subsectionId, clone.id);
       saveNotebookToLocalStorage();
-      showToast(`Duplicated "${original.title}"`);
+      showToast(`Created private copy "${clone.title}" (🔒 Instructor Only)`);
     }
 
     function deletePageFromSubsection(sectionId, subsectionId, pageId) {
@@ -1976,9 +2081,19 @@
        5. SLIDE & WORKSPACE RENDERING ENGINE
        ----------------------------------------------------------------------- */
     function updateTopNavbarControls() {
+      const pg = getActivePage();
       const slide = getTargetSlideForInsertion();
       const fmt = (slide && slide.format) || '16:9';
       const grid = (slide && slide.grid) || 'dots';
+
+      const pubBtn = document.getElementById('page-publish-toggle-btn');
+      if (pubBtn && pg) {
+        const isPublic = pg.published !== false;
+        pubBtn.className = isPublic
+          ? 'px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-[11px] font-bold cursor-pointer transition flex items-center gap-1'
+          : 'px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 border border-amber-300 text-amber-900 text-[11px] font-bold cursor-pointer transition flex items-center gap-1';
+        pubBtn.innerHTML = isPublic ? '<span>🌐 Public</span>' : '<span>🔒 Private</span>';
+      }
 
       const b16 = document.getElementById('fmt-16-9-btn');
       const ba4 = document.getElementById('fmt-a4-btn');
@@ -2020,18 +2135,36 @@
       const fmt = pg.format || '16:9';
       const prevSlide = getTargetSlideForInsertion();
       const grid = (prevSlide && prevSlide.grid) || 'dots';
-      pg.slides.push({
-        id: `${pg.id}-s${pg.slides.length + 1}-${Date.now()}`,
+      const insertIdx = Math.min(pg.slides.length, Math.max(0, appState.activeSlideIndex + 1));
+
+      pg.slides.splice(insertIdx, 0, {
+        id: `${pg.id}-s${Date.now()}`,
         format: fmt,
         grid,
         cards: [],
         strokes: []
       });
-      appState.activeSlideIndex = pg.slides.length - 1;
+      appState.activeSlideIndex = insertIdx;
       saveNotebookToLocalStorage();
       renderActivePageSlides();
       fitActiveSlideToViewport();
-      showToast(`Added Slide ${pg.slides.length}`);
+      showToast(`Inserted Slide ${insertIdx + 1} below selected slide`);
+    }
+
+    function moveSlideInActivePage(slideIndex, delta) {
+      const pg = getActivePage();
+      if (!pg || !Array.isArray(pg.slides)) return;
+      const targetIdx = slideIndex + delta;
+      if (targetIdx < 0 || targetIdx >= pg.slides.length) return;
+
+      const [moved] = pg.slides.splice(slideIndex, 1);
+      pg.slides.splice(targetIdx, 0, moved);
+      appState.activeSlideIndex = targetIdx;
+
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+      fitActiveSlideToViewport();
+      showToast(`Moved slide to position ${targetIdx + 1}`);
     }
 
     function deleteSlideFromActivePage(slideIndex) {
@@ -2045,6 +2178,7 @@
       saveNotebookToLocalStorage();
       renderActivePageSlides();
       fitActiveSlideToViewport();
+      showToast('Deleted slide');
     }
 
     function renderActivePageSlides() {
@@ -2080,14 +2214,42 @@
           }
         });
 
-        // Slide Badge Bar (Edit Mode)
+        // Slide Badge Bar (Edit Mode: Slide Counter + Reorder Up/Down + Delete)
         const badgeBar = document.createElement('div');
         badgeBar.className = 'slide-badge-bar';
-        badgeBar.innerHTML = `<span>Slide ${sIdx + 1} / ${pg.slides.length}</span>`;
+        const privPill = pg.published === false
+          ? `<span class="px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-bold">🔒 Private</span>`
+          : '';
+        badgeBar.innerHTML = `${privPill}<span>Slide ${sIdx + 1} / ${pg.slides.length}</span>`;
+
         if (pg.slides.length > 1) {
+          const upBtn = document.createElement('button');
+          upBtn.type = 'button';
+          upBtn.className = `ml-1 px-1 rounded font-bold cursor-pointer ${sIdx === 0 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-500 hover:text-[#800000] hover:bg-slate-100'}`;
+          upBtn.textContent = '↑';
+          upBtn.title = 'Move Slide Up';
+          upBtn.disabled = sIdx === 0;
+          upBtn.onclick = (e) => {
+            e.stopPropagation();
+            moveSlideInActivePage(sIdx, -1);
+          };
+          badgeBar.appendChild(upBtn);
+
+          const downBtn = document.createElement('button');
+          downBtn.type = 'button';
+          downBtn.className = `px-1 rounded font-bold cursor-pointer ${sIdx === pg.slides.length - 1 ? 'text-slate-300 cursor-not-allowed' : 'text-slate-500 hover:text-[#800000] hover:bg-slate-100'}`;
+          downBtn.textContent = '↓';
+          downBtn.title = 'Move Slide Down';
+          downBtn.disabled = sIdx === pg.slides.length - 1;
+          downBtn.onclick = (e) => {
+            e.stopPropagation();
+            moveSlideInActivePage(sIdx, 1);
+          };
+          badgeBar.appendChild(downBtn);
+
           const delSlideBtn = document.createElement('button');
           delSlideBtn.type = 'button';
-          delSlideBtn.className = 'ml-1 text-slate-400 hover:text-red-600 font-bold cursor-pointer';
+          delSlideBtn.className = 'ml-0.5 px-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 font-bold cursor-pointer';
           delSlideBtn.textContent = '✕';
           delSlideBtn.title = 'Delete Slide';
           delSlideBtn.onclick = (e) => {
@@ -3339,6 +3501,9 @@
       makeFloatingToolbarDraggable('presentation-ink-palette', 'pres-ink-drag-handle');
     }
 
+    /* -----------------------------------------------------------------------
+       10. MARKDOWN & CODE BLOCK CARD INSERTION
+       ----------------------------------------------------------------------- */
     function addMarkdownCard() {
       const sl = getTargetSlideForInsertion();
       if (!sl) return;
@@ -3392,9 +3557,9 @@ wn = 2 * pi;
 y = exp(-zeta * wn * t) .* cos(wn * sqrt(1 - zeta^2) * t);
 
 figure('Color', 'w');
-plot(t, y, 'Color', [0.5 0 0], 'LineWidth', 2); hold('on');
+plot(t, y, 'Color', [0.5 0 0], 'LineWidth', 2); hold on;
 plot(t, exp(-zeta * wn * t), '--', 'Color', [0.4 0.45 0.5], 'LineWidth', 1);
-grid('on');
+grid on;
 xlabel('Time (s)');
 ylabel('Amplitude');
 title('Underdamped Harmonic Response');
@@ -3531,7 +3696,6 @@ class TransferFunction:
             self.num = np.array([0.0])
         if self.den.size == 0:
             raise ValueError("Denominator cannot be zero")
-        # Normalize leading denominator coefficient to 1
         lead = self.den[0]
         self.num = self.num / lead
         self.den = self.den / lead
@@ -3712,7 +3876,6 @@ def margin(sys):
     G = _as_tf(sys)
     w = np.logspace(-3, 4, 4000)
     _, mag_db, phase_deg = _sig.bode(G._lti, w=w)
-    # Gain crossover (0 dB) -> Phase margin
     pm = np.inf; wcg = np.nan
     idx_gc = np.where(np.diff(np.sign(mag_db)))[0]
     if idx_gc.size > 0:
@@ -3720,7 +3883,6 @@ def margin(sys):
         wcg = w[i] - mag_db[i] * (w[i+1] - w[i]) / (mag_db[i+1] - mag_db[i])
         ph_gc = phase_deg[i] + (phase_deg[i+1] - phase_deg[i]) * (wcg - w[i]) / (w[i+1] - w[i])
         pm = 180.0 + ph_gc
-    # Phase crossover (-180 deg) -> Gain margin
     gm = np.inf; wcp = np.nan
     ph_shift = phase_deg + 180.0
     idx_pc = np.where(np.diff(np.sign(ph_shift)))[0]
@@ -3774,7 +3936,6 @@ sys.modules['control.matlab'] = _ctrl
     }
 
     function transpileMatlabToPythonBridge(matlabSrc) {
-      // Lightweight MATLAB/Octave + Control System Toolbox -> NumPy + SciPy + Control + Matplotlib bridge
       const preamble = [
         'import numpy as np',
         'import scipy',
@@ -3817,7 +3978,6 @@ sys.modules['control.matlab'] = _ctrl
       let indent = 0;
 
       for (let raw of lines) {
-        // Strip % comments outside strings
         let line = '';
         let inStr = false;
         let strChar = '';
@@ -3836,7 +3996,6 @@ sys.modules['control.matlab'] = _ctrl
         line = line.trim();
         if (!line) continue;
 
-        // Split semicolon-separated statements on same line (outside brackets/strings)
         const stmts = line.split(';').map(s => s.trim()).filter(Boolean);
         for (let stmt of stmts) {
           if (/^(clear|clc|close\s+all)\b/i.test(stmt)) continue;
@@ -3876,7 +4035,6 @@ sys.modules['control.matlab'] = _ctrl
             continue;
           }
 
-          // Elementwise & power operators
           let pyStmt = stmt
             .replace(/\.\^/g, '**')
             .replace(/\^/g, '**')
@@ -3886,7 +4044,6 @@ sys.modules['control.matlab'] = _ctrl
             .replace(/&&/g, ' and ')
             .replace(/\|\|/g, ' or ');
 
-          // Convert MATLAB array literals like [0.5 0 0] -> [0.5, 0, 0]
           pyStmt = pyStmt.replace(/\[([^\[\]]+)\]/g, (_, inner) => {
             if (inner.includes(',')) return `[${inner}]`;
             const parts = inner.trim().split(/\s+/);
@@ -4242,7 +4399,6 @@ json.dumps({
       if (templateKey === 'blank') {
         return [];
       }
-      // Default: Simply Supported Beam & Point Load (FBD)
       return [
         { kind: 'line', x1: 60, y1: 130, x2: 390, y2: 130, stroke: '#0f172a', sw: 6 },
         { kind: 'pin', x: 60, y: 133, stroke: '#475569', fill: '#475569', sw: 2.5 },
@@ -4469,202 +4625,122 @@ json.dumps({
         arc:       { kind: 'arc',       x1: 150 + offset, y1: 160 + offset, x2: 260 + offset, y2: 110 + offset, cx: 195 + offset, cy: 105 + offset, arcArrow: true, stroke: '#800000', sw: 2.5 },
         spring:    { kind: 'spring',    x1: 90 + offset,  y1: 110 + offset, x2: 250 + offset, y2: 110 + offset, stroke: '#800000', sw: 3 },
         damper:    { kind: 'damper',    x1: 90 + offset,  y1: 150 + offset, x2: 250 + offset, y2: 150 + offset, stroke: '#475569', sw: 3 },
-        resistor:  { kind: 'resistor',  x1: 90 + offset,  y1: 100 + offset, x2: 250 + offset, y2: 100 + offset, stroke: '#0f172a', sw: 3 },
-        capacitor: { kind: 'capacitor', x1: 110 + offset, y1: 130 + offset, x2: 250 + offset, y2: 130 + offset, stroke: '#047857', sw: 3 },
-        inductor:  { kind: 'inductor',  x1: 90 + offset,  y1: 160 + offset, x2: 250 + offset, y2: 160 + offset, stroke: '#1d4ed8', sw: 3 },
+        resistor:  { kind: 'resistor',  x1: 110 + offset, y1: 110 + offset, x2: 270 + offset, y2: 110 + offset, stroke: '#0f172a', sw: 3 },
+        capacitor: { kind: 'capacitor', x1: 140 + offset, y1: 70 + offset,  x2: 140 + offset, y2: 180 + offset, stroke: '#047857', sw: 3 },
+        inductor:  { kind: 'inductor',  x1: 110 + offset, y1: 110 + offset, x2: 270 + offset, y2: 110 + offset, stroke: '#1d4ed8', sw: 3 },
         vsource:   { kind: 'vsource',   x1: 120 + offset, y1: 180 + offset, x2: 120 + offset, y2: 60 + offset,  stroke: '#800000', sw: 3 },
-        ground:    { kind: 'ground',    x: 220 + offset,  y: 175 + offset,  stroke: '#0f172a', sw: 2.5, rot: 0 },
-        rect:      { kind: 'rect',      x: 170 + offset,  y: 75 + offset,   w: 90, h: 70, stroke: '#800000', fill: '#fdf2f2', sw: 3, rot: 0 },
-        circle:    { kind: 'circle',    x: 220 + offset,  y: 120 + offset,  w: 56, h: 56, stroke: '#1d4ed8', fill: '#eff6ff', sw: 3 },
-        pin:       { kind: 'pin',       x: 120 + offset,  y: 140 + offset,  stroke: '#475569', fill: '#475569', sw: 2.5, rot: 0 },
-        roller:    { kind: 'roller',    x: 300 + offset,  y: 140 + offset,  stroke: '#475569', fill: 'none', sw: 2.5, rot: 0 },
-        text:      { kind: 'text',      x: 200 + offset,  y: 70 + offset,   text: 'F₁ = 100 N', stroke: '#800000', sw: 1, rot: 0 }
+        ground:    { kind: 'ground',    x: 220 + offset,  y: 170 + offset,  stroke: '#0f172a', sw: 2.5, rot: 0 },
+        rect:      { kind: 'rect',      x: 160 + offset,  y: 80 + offset,   w: 90, h: 70, stroke: '#800000', fill: '#fdf2f2', sw: 3, rot: 0 },
+        circle:    { kind: 'circle',    x: 210 + offset,  y: 120 + offset,  w: 60, h: 60, stroke: '#1d4ed8', fill: '#eff6ff', sw: 3 },
+        pin:       { kind: 'pin',       x: 150 + offset,  y: 140 + offset,  stroke: '#475569', fill: '#475569', sw: 2.5, rot: 0 },
+        roller:    { kind: 'roller',    x: 270 + offset,  y: 140 + offset,  stroke: '#475569', fill: 'none', sw: 2.5, rot: 0 },
+        text:      { kind: 'text',      x: 180 + offset,  y: 70 + offset,   text: '$F_1$', stroke: '#800000', sw: 1, rot: 0 }
       };
-      const item = defaults[kind];
-      if (!item) return;
+      const item = defaults[kind] || defaults.rect;
       svgStudioState.items.push(item);
       svgStudioState.selectedIndex = svgStudioState.items.length - 1;
       renderSvgStudioCanvas();
     }
 
-    function renderSvgControlPointsOverlay(svgEl, item) {
-      if (!svgEl || !item) return;
-      const svgNS = 'http://www.w3.org/2000/svg';
-      const overlayGroup = document.createElementNS(svgNS, 'g');
-      overlayGroup.dataset.controlOverlay = '1';
+    function isTwoPointKind(kind) {
+      return ['line', 'arrow', 'arc', 'spring', 'damper', 'resistor', 'capacitor', 'inductor', 'vsource'].includes(kind);
+    }
 
-      const makeHandle = (cx, cy, fillColor, cursorStyle, onDragDelta) => {
-        const c = document.createElementNS(svgNS, 'circle');
-        c.setAttribute('cx', String(cx));
-        c.setAttribute('cy', String(cy));
-        c.setAttribute('r', '6');
-        c.setAttribute('fill', fillColor);
-        c.setAttribute('stroke', '#ffffff');
-        c.setAttribute('stroke-width', '2');
-        c.style.cursor = cursorStyle;
-
-        c.addEventListener('pointerdown', (e) => {
-          e.stopPropagation();
-          e.preventDefault();
-          const rect = svgEl.getBoundingClientRect();
-          let lastX = e.clientX;
-          let lastY = e.clientY;
-
-          const onMove = (ev) => {
-            const dx = Math.round(((ev.clientX - lastX) / rect.width) * 460);
-            const dy = Math.round(((ev.clientY - lastY) / rect.height) * 240);
-            lastX = ev.clientX;
-            lastY = ev.clientY;
-            onDragDelta(dx, dy, ev, rect);
-            renderSvgStudioCanvas();
-          };
-          const onUp = () => {
-            window.removeEventListener('pointermove', onMove);
-            window.removeEventListener('pointerup', onUp);
-          };
-          window.addEventListener('pointermove', onMove);
-          window.addEventListener('pointerup', onUp);
-        });
-
-        overlayGroup.appendChild(c);
-      };
-
-      // Two-endpoint elements: line, arrow, arc, spring, damper, resistor, capacitor, inductor, vsource
-      if ('x1' in item && 'x2' in item) {
-        if (item.kind === 'arc') {
-          const cx = item.cx !== undefined ? item.cx : Math.round((item.x1 + item.x2) / 2);
-          const cy = item.cy !== undefined ? item.cy : Math.round((item.y1 + item.y2) / 2 - 40);
-          item.cx = cx;
-          item.cy = cy;
-
-          const guide1 = document.createElementNS(svgNS, 'polyline');
-          guide1.setAttribute('points', `${item.x1},${item.y1} ${cx},${cy} ${item.x2},${item.y2}`);
-          guide1.setAttribute('fill', 'none');
-          guide1.setAttribute('stroke', '#94a3b8');
-          guide1.setAttribute('stroke-width', '1.2');
-          guide1.setAttribute('stroke-dasharray', '3 3');
-          guide1.style.pointerEvents = 'none';
-          overlayGroup.appendChild(guide1);
-
-          makeHandle(cx, cy, '#1d4ed8', 'move', (dx, dy) => {
-            item.cx += dx;
-            item.cy += dy;
-          });
-        } else {
-          const guide = document.createElementNS(svgNS, 'line');
-          guide.setAttribute('x1', String(item.x1));
-          guide.setAttribute('y1', String(item.y1));
-          guide.setAttribute('x2', String(item.x2));
-          guide.setAttribute('y2', String(item.y2));
-          guide.setAttribute('stroke', '#f59e0b');
-          guide.setAttribute('stroke-width', '1.5');
-          guide.setAttribute('stroke-dasharray', '4 3');
-          guide.style.pointerEvents = 'none';
-          overlayGroup.appendChild(guide);
-        }
-
-        makeHandle(item.x1, item.y1, '#f59e0b', 'crosshair', (dx, dy) => {
-          item.x1 += dx;
-          item.y1 += dy;
-          if (item.kind === 'arc') { item.cx += Math.round(dx / 2); item.cy += Math.round(dy / 2); }
-        });
-        makeHandle(item.x2, item.y2, '#800000', 'crosshair', (dx, dy) => {
-          item.x2 += dx;
-          item.y2 += dy;
-          if (item.kind === 'arc') { item.cx += Math.round(dx / 2); item.cy += Math.round(dy / 2); }
-        });
+    function getSvgItemCenter(it) {
+      if (isTwoPointKind(it.kind)) {
+        return { x: Math.round((it.x1 + it.x2) / 2), y: Math.round((it.y1 + it.y2) / 2) };
       }
-      // Rectangular box: corner resize handle + top rotation knob
-      else if (item.kind === 'rect') {
-        const cx = item.x + item.w / 2;
-        const cy = item.y + item.h / 2;
-        makeHandle(item.x + item.w, item.y + item.h, '#f59e0b', 'nwse-resize', (dx, dy) => {
-          item.w = Math.max(12, item.w + dx);
-          item.h = Math.max(12, item.h + dy);
-        });
-        const rotKnobY = Math.max(10, item.y - 22);
-        const stem = document.createElementNS(svgNS, 'line');
-        stem.setAttribute('x1', String(cx));
-        stem.setAttribute('y1', String(item.y));
-        stem.setAttribute('x2', String(cx));
-        stem.setAttribute('y2', String(rotKnobY));
-        stem.setAttribute('stroke', '#1d4ed8');
-        stem.setAttribute('stroke-width', '1.5');
-        overlayGroup.appendChild(stem);
+      if (it.kind === 'rect') {
+        return { x: Math.round(it.x + it.w / 2), y: Math.round(it.y + it.h / 2) };
+      }
+      return { x: Math.round(it.x), y: Math.round(it.y) };
+    }
 
-        makeHandle(cx, rotKnobY, '#1d4ed8', 'grab', (_dx, _dy, ev, rect) => {
-          const px = ((ev.clientX - rect.left) / rect.width) * 460;
-          const py = ((ev.clientY - rect.top) / rect.height) * 240;
-          const deg = Math.round(((Math.atan2(py - cy, px - cx) * 180) / Math.PI) + 90);
-          item.rot = deg;
-        });
-      }
-      // Circle: radial resize handle
-      else if (item.kind === 'circle') {
-        const r = Math.max(8, Math.round((item.w || 50) / 2));
-        makeHandle(item.x + r, item.y, '#f59e0b', 'ew-resize', (dx) => {
-          const nextR = Math.max(6, r + dx);
-          item.w = nextR * 2;
-          item.h = nextR * 2;
-        });
-      }
-      // Single-point rotatable items: pin, roller, ground, text
-      else if ('x' in item && 'y' in item) {
-        const knobY = Math.max(10, item.y - 24);
-        makeHandle(item.x, knobY, '#1d4ed8', 'grab', (_dx, _dy, ev, rect) => {
-          const px = ((ev.clientX - rect.left) / rect.width) * 460;
-          const py = ((ev.clientY - rect.top) / rect.height) * 240;
-          item.rot = Math.round(((Math.atan2(py - item.y, px - item.x) * 180) / Math.PI) + 90);
-        });
-      }
+    function moveSelectedSvgElement(delta) {
+      const idx = svgStudioState.selectedIndex;
+      if (idx < 0 || idx >= svgStudioState.items.length) return;
+      const target = idx + delta;
+      if (target < 0 || target >= svgStudioState.items.length) return;
+      const [moved] = svgStudioState.items.splice(idx, 1);
+      svgStudioState.items.splice(target, 0, moved);
+      svgStudioState.selectedIndex = target;
+      renderSvgStudioCanvas();
+    }
 
-      svgEl.appendChild(overlayGroup);
+    function deleteSelectedSvgElement() {
+      const idx = svgStudioState.selectedIndex;
+      if (idx < 0 || idx >= svgStudioState.items.length) return;
+      svgStudioState.items.splice(idx, 1);
+      svgStudioState.selectedIndex = Math.min(idx, svgStudioState.items.length - 1);
+      renderSvgStudioCanvas();
+    }
+
+    function toggleSvgRawSourceEditor() {
+      const ta = document.getElementById('svg-raw-code-textarea');
+      if (!ta) return;
+      ta.classList.toggle('hidden');
+      if (!ta.classList.contains('hidden')) {
+        ta.value = svgStudioState.rawSvgOverride || compileSvgItemsToMarkup(svgStudioState.items);
+      }
+    }
+
+    function syncStudioFromRawSvg(val) {
+      svgStudioState.rawSvgOverride = val;
+      const stage = document.getElementById('svg-studio-stage');
+      if (stage) stage.innerHTML = val;
     }
 
     function renderSvgStudioCanvas() {
       const stage = document.getElementById('svg-studio-stage');
-      const rawTa = document.getElementById('svg-raw-code-textarea');
       if (!stage) return;
 
-      const markup = svgStudioState.rawSvgOverride !== null
-        ? svgStudioState.rawSvgOverride
-        : compileSvgItemsToMarkup(svgStudioState.items);
-
+      const markup = svgStudioState.rawSvgOverride || compileSvgItemsToMarkup(svgStudioState.items);
       stage.innerHTML = markup;
-      if (rawTa) rawTa.value = markup;
+
+      const rawTa = document.getElementById('svg-raw-code-textarea');
+      if (rawTa && !rawTa.classList.contains('hidden')) {
+        rawTa.value = markup;
+      }
 
       const svgEl = stage.querySelector('svg');
-      if (svgEl && svgStudioState.rawSvgOverride === null) {
+      if (svgEl && !svgStudioState.rawSvgOverride) {
+        const svgNS = 'http://www.w3.org/2000/svg';
         const children = Array.from(svgEl.children);
+
         children.forEach((child, idx) => {
-          child.style.cursor = 'move';
-          if (idx === svgStudioState.selectedIndex) {
-            child.style.filter = 'drop-shadow(0 0 3px rgba(245, 158, 11, 0.9))';
-          }
+          const item = svgStudioState.items[idx];
+          if (!item) return;
+          child.style.cursor = 'grab';
+
           child.addEventListener('pointerdown', (e) => {
             e.stopPropagation();
             svgStudioState.selectedIndex = idx;
-            syncSvgInspectorPanel();
+            syncSvgInspectorFields();
 
             const rect = svgEl.getBoundingClientRect();
-            let lastX = e.clientX;
-            let lastY = e.clientY;
-            const item = svgStudioState.items[idx];
+            const startClientX = e.clientX;
+            const startClientY = e.clientY;
+            const snapshot = JSON.parse(JSON.stringify(item));
 
             const onMove = (ev) => {
-              const dx = Math.round(((ev.clientX - lastX) / rect.width) * 460);
-              const dy = Math.round(((ev.clientY - lastY) / rect.height) * 240);
-              if (dx === 0 && dy === 0) return;
-              lastX = ev.clientX;
-              lastY = ev.clientY;
-
-              if ('x' in item) { item.x += dx; item.y += dy; }
-              if ('x1' in item) {
-                item.x1 += dx; item.y1 += dy; item.x2 += dx; item.y2 += dy;
-                if (item.kind === 'arc') { item.cx += dx; item.cy += dy; }
+              const dx = Math.round(((ev.clientX - startClientX) / rect.width) * 460);
+              const dy = Math.round(((ev.clientY - startClientY) / rect.height) * 240);
+              if (isTwoPointKind(item.kind)) {
+                item.x1 = snapshot.x1 + dx;
+                item.y1 = snapshot.y1 + dy;
+                item.x2 = snapshot.x2 + dx;
+                item.y2 = snapshot.y2 + dy;
+                if (item.kind === 'arc') {
+                  item.cx = (snapshot.cx ?? Math.round((snapshot.x1 + snapshot.x2) / 2)) + dx;
+                  item.cy = (snapshot.cy ?? Math.round((snapshot.y1 + snapshot.y2) / 2 - 40)) + dy;
+                }
+              } else {
+                item.x = snapshot.x + dx;
+                item.y = snapshot.y + dy;
               }
               renderSvgStudioCanvas();
             };
+
             const onUp = () => {
               window.removeEventListener('pointermove', onMove);
               window.removeEventListener('pointerup', onUp);
@@ -4674,9 +4750,92 @@ json.dumps({
           });
         });
 
-        const selectedItem = svgStudioState.items[svgStudioState.selectedIndex];
-        if (selectedItem) {
-          renderSvgControlPointsOverlay(svgEl, selectedItem);
+        // Render interactive control points on the selected item
+        const selIdx = svgStudioState.selectedIndex;
+        const selItem = svgStudioState.items[selIdx];
+        if (selItem) {
+          const addControlHandle = (cx, cy, color, titleText, onDragDelta) => {
+            const c = document.createElementNS(svgNS, 'circle');
+            c.setAttribute('cx', String(cx));
+            c.setAttribute('cy', String(cy));
+            c.setAttribute('r', '7');
+            c.setAttribute('fill', color);
+            c.setAttribute('stroke', '#ffffff');
+            c.setAttribute('stroke-width', '2');
+            c.style.cursor = 'crosshair';
+            const titleEl = document.createElementNS(svgNS, 'title');
+            titleEl.textContent = titleText;
+            c.appendChild(titleEl);
+
+            c.addEventListener('pointerdown', (e) => {
+              e.stopPropagation();
+              const rect = svgEl.getBoundingClientRect();
+              const startClientX = e.clientX;
+              const startClientY = e.clientY;
+              const snapshot = JSON.parse(JSON.stringify(selItem));
+              const onMove = (ev) => {
+                const dx = Math.round(((ev.clientX - startClientX) / rect.width) * 460);
+                const dy = Math.round(((ev.clientY - startClientY) / rect.height) * 240);
+                onDragDelta(dx, dy, snapshot, ev);
+                renderSvgStudioCanvas();
+              };
+              const onUp = () => {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+              };
+              window.addEventListener('pointermove', onMove);
+              window.addEventListener('pointerup', onUp);
+            });
+            svgEl.appendChild(c);
+          };
+
+          if (isTwoPointKind(selItem.kind)) {
+            addControlHandle(selItem.x1, selItem.y1, '#d97706', 'Drag Start Point', (dx, dy, snap) => {
+              selItem.x1 = snap.x1 + dx;
+              selItem.y1 = snap.y1 + dy;
+            });
+            addControlHandle(selItem.x2, selItem.y2, '#d97706', 'Drag End Point / Rotate', (dx, dy, snap) => {
+              selItem.x2 = snap.x2 + dx;
+              selItem.y2 = snap.y2 + dy;
+            });
+            if (selItem.kind === 'arc') {
+              const curCx = selItem.cx !== undefined ? selItem.cx : Math.round((selItem.x1 + selItem.x2) / 2);
+              const curCy = selItem.cy !== undefined ? selItem.cy : Math.round((selItem.y1 + selItem.y2) / 2 - 40);
+              addControlHandle(curCx, curCy, '#0284c7', 'Drag Arc Curve Control Point', (dx, dy, snap) => {
+                const baseCx = snap.cx !== undefined ? snap.cx : Math.round((snap.x1 + snap.x2) / 2);
+                const baseCy = snap.cy !== undefined ? snap.cy : Math.round((snap.y1 + snap.y2) / 2 - 40);
+                selItem.cx = baseCx + dx;
+                selItem.cy = baseCy + dy;
+              });
+            }
+          } else if (selItem.kind === 'rect') {
+            addControlHandle(selItem.x + selItem.w, selItem.y + selItem.h, '#d97706', 'Drag to Resize Box', (dx, dy, snap) => {
+              selItem.w = Math.max(12, snap.w + dx);
+              selItem.h = Math.max(12, snap.h + dy);
+            });
+            const center = getSvgItemCenter(selItem);
+            addControlHandle(center.x, selItem.y - 18, '#0284c7', 'Drag to Rotate Shape', (dx, dy, snap, ev) => {
+              const rect = svgEl.getBoundingClientRect();
+              const mx = ((ev.clientX - rect.left) / rect.width) * 460;
+              const my = ((ev.clientY - rect.top) / rect.height) * 240;
+              const ang = Math.round((Math.atan2(my - center.y, mx - center.x) * 180) / Math.PI + 90);
+              selItem.rot = ang;
+            });
+          } else if (selItem.kind === 'circle') {
+            const r = Math.max(8, Math.round((selItem.w || 50) / 2));
+            addControlHandle(selItem.x + r, selItem.y, '#d97706', 'Drag to Resize Radius', (dx, dy, snap) => {
+              selItem.w = Math.max(12, (snap.w || 50) + dx * 2);
+              selItem.h = selItem.w;
+            });
+          } else if (['pin', 'roller', 'ground', 'text'].includes(selItem.kind)) {
+            addControlHandle(selItem.x + 26, selItem.y - 18, '#0284c7', 'Drag to Rotate Element', (dx, dy, snap, ev) => {
+              const rect = svgEl.getBoundingClientRect();
+              const mx = ((ev.clientX - rect.left) / rect.width) * 460;
+              const my = ((ev.clientY - rect.top) / rect.height) * 240;
+              const ang = Math.round((Math.atan2(my - selItem.y, mx - selItem.x) * 180) / Math.PI + 35);
+              selItem.rot = ang;
+            });
+          }
         }
       }
 
@@ -4684,75 +4843,89 @@ json.dumps({
         window.MathJax.typesetPromise([stage]).catch(() => {});
       }
 
-      syncSvgInspectorPanel();
+      syncSvgInspectorFields();
     }
 
-    function syncSvgInspectorPanel() {
-      const emptyBox = document.getElementById('svg-inspector-empty');
-      const fieldsBox = document.getElementById('svg-inspector-fields');
-      const layerActions = document.getElementById('svg-layer-actions');
-      const idx = svgStudioState.selectedIndex;
-      const item = svgStudioState.items[idx];
+    function syncSvgInspectorFields() {
+      const emptyEl = document.getElementById('svg-inspector-empty');
+      const fieldsEl = document.getElementById('svg-inspector-fields');
+      const layerActionsEl = document.getElementById('svg-layer-actions');
+      const item = svgStudioState.items[svgStudioState.selectedIndex];
 
-      if (!item || svgStudioState.rawSvgOverride !== null) {
-        if (emptyBox) emptyBox.classList.remove('hidden');
-        if (fieldsBox) fieldsBox.classList.add('hidden');
-        if (layerActions) layerActions.classList.add('hidden');
+      if (!item) {
+        if (emptyEl) emptyEl.classList.remove('hidden');
+        if (fieldsEl) fieldsEl.classList.add('hidden');
+        if (layerActionsEl) layerActionsEl.classList.add('hidden');
         return;
       }
 
-      if (emptyBox) emptyBox.classList.add('hidden');
-      if (fieldsBox) fieldsBox.classList.remove('hidden');
-      if (layerActions) layerActions.classList.remove('hidden');
+      if (emptyEl) emptyEl.classList.add('hidden');
+      if (fieldsEl) fieldsEl.classList.remove('hidden');
+      if (layerActionsEl) layerActionsEl.classList.remove('hidden');
 
-      document.getElementById('svg-prop-x').value = 'x' in item ? item.x : item.x1;
-      document.getElementById('svg-prop-y').value = 'y' in item ? item.y : item.y1;
-
+      const xInp = document.getElementById('svg-prop-x');
+      const yInp = document.getElementById('svg-prop-y');
+      const wInp = document.getElementById('svg-prop-w');
+      const hInp = document.getElementById('svg-prop-h');
+      const wLbl = document.getElementById('svg-prop-w-lbl');
+      const hLbl = document.getElementById('svg-prop-h-lbl');
       const dim2Row = document.getElementById('svg-prop-dim2-row');
       const rotRow = document.getElementById('svg-prop-rot-row');
-      const textRow = document.getElementById('svg-prop-text-row');
-      const arcRow = document.getElementById('svg-prop-arc-row');
-
-      if ('x2' in item) {
-        dim2Row.classList.remove('hidden');
-        rotRow.classList.add('hidden');
-        document.getElementById('svg-prop-w-lbl').textContent = 'X2';
-        document.getElementById('svg-prop-h-lbl').textContent = 'Y2';
-        document.getElementById('svg-prop-w').value = item.x2;
-        document.getElementById('svg-prop-h').value = item.y2;
-      } else if ('w' in item) {
-        dim2Row.classList.remove('hidden');
-        rotRow.classList.toggle('hidden', item.kind === 'circle');
-        document.getElementById('svg-prop-w-lbl').textContent = item.kind === 'circle' ? 'Diameter' : 'Width';
-        document.getElementById('svg-prop-h-lbl').textContent = item.kind === 'circle' ? 'Diameter' : 'Height';
-        document.getElementById('svg-prop-w').value = item.w;
-        document.getElementById('svg-prop-h').value = item.h;
-      } else {
-        dim2Row.classList.add('hidden');
-        rotRow.classList.remove('hidden');
-      }
-
-      if (arcRow) {
-        arcRow.classList.toggle('hidden', item.kind !== 'arc');
-        const arcArrowChk = document.getElementById('svg-prop-arc-arrow');
-        if (arcArrowChk) arcArrowChk.checked = Boolean(item.arcArrow);
-      }
-
       const rotInp = document.getElementById('svg-prop-rot');
-      if (rotInp) rotInp.value = item.rot || 0;
+      const textRow = document.getElementById('svg-prop-text-row');
+      const textInp = document.getElementById('svg-prop-text');
+      const arcRow = document.getElementById('svg-prop-arc-row');
+      const arcArrowChk = document.getElementById('svg-prop-arc-arrow');
+
+      if (isTwoPointKind(item.kind)) {
+        if (xInp) xInp.value = item.x1;
+        if (yInp) yInp.value = item.y1;
+        if (wLbl) wLbl.textContent = 'X2';
+        if (hLbl) hLbl.textContent = 'Y2';
+        if (wInp) wInp.value = item.x2;
+        if (hInp) hInp.value = item.y2;
+        if (dim2Row) dim2Row.classList.remove('hidden');
+        if (rotRow) rotRow.classList.add('hidden');
+      } else {
+        if (xInp) xInp.value = item.x;
+        if (yInp) yInp.value = item.y;
+        if (item.kind === 'rect' || item.kind === 'circle') {
+          if (wLbl) wLbl.textContent = item.kind === 'circle' ? 'Diameter' : 'Width';
+          if (hLbl) hLbl.textContent = 'Height';
+          if (wInp) wInp.value = item.w || 50;
+          if (hInp) hInp.value = item.h || 50;
+          if (dim2Row) dim2Row.classList.remove('hidden');
+        } else {
+          if (dim2Row) dim2Row.classList.add('hidden');
+        }
+        if (item.kind === 'circle') {
+          if (rotRow) rotRow.classList.add('hidden');
+        } else {
+          if (rotRow) rotRow.classList.remove('hidden');
+          if (rotInp) rotInp.value = item.rot || 0;
+        }
+      }
 
       if (item.kind === 'text') {
-        textRow.classList.remove('hidden');
-        document.getElementById('svg-prop-text').value = item.text || '';
+        if (textRow) textRow.classList.remove('hidden');
+        if (textInp) textInp.value = item.text || '';
       } else {
-        textRow.classList.add('hidden');
+        if (textRow) textRow.classList.add('hidden');
       }
 
-      document.getElementById('svg-prop-stroke').value = item.stroke || '#0f172a';
-      document.getElementById('svg-prop-sw').value = item.sw || 3;
-      if (item.fill && item.fill !== 'none') {
-        document.getElementById('svg-prop-fill').value = item.fill;
+      if (item.kind === 'arc') {
+        if (arcRow) arcRow.classList.remove('hidden');
+        if (arcArrowChk) arcArrowChk.checked = Boolean(item.arcArrow);
+      } else {
+        if (arcRow) arcRow.classList.add('hidden');
       }
+
+      const strokeInp = document.getElementById('svg-prop-stroke');
+      const swInp = document.getElementById('svg-prop-sw');
+      const fillInp = document.getElementById('svg-prop-fill');
+      if (strokeInp && item.stroke && item.stroke.startsWith('#')) strokeInp.value = item.stroke;
+      if (swInp) swInp.value = item.sw || 3;
+      if (fillInp && item.fill && item.fill.startsWith('#')) fillInp.value = item.fill;
     }
 
     function updateSelectedSvgProp(prop, rawVal) {
@@ -4761,29 +4934,23 @@ json.dumps({
       const num = parseFloat(rawVal);
 
       if (prop === 'x' && !isNaN(num)) {
-        if ('x' in item) item.x = num;
-        else if ('x1' in item) item.x1 = num;
+        if (isTwoPointKind(item.kind)) item.x1 = num;
+        else item.x = num;
       } else if (prop === 'y' && !isNaN(num)) {
-        if ('y' in item) item.y = num;
-        else if ('y1' in item) item.y1 = num;
+        if (isTwoPointKind(item.kind)) item.y1 = num;
+        else item.y = num;
       } else if (prop === 'w' && !isNaN(num)) {
-        if ('x2' in item) item.x2 = num;
-        else if ('w' in item) {
-          item.w = Math.max(10, num);
-          if (item.kind === 'circle') item.h = item.w;
-        }
+        if (isTwoPointKind(item.kind)) item.x2 = num;
+        else { item.w = Math.max(8, num); if (item.kind === 'circle') item.h = item.w; }
       } else if (prop === 'h' && !isNaN(num)) {
-        if ('y2' in item) item.y2 = num;
-        else if ('h' in item) {
-          item.h = Math.max(10, num);
-          if (item.kind === 'circle') item.w = item.h;
-        }
+        if (isTwoPointKind(item.kind)) item.y2 = num;
+        else item.h = Math.max(8, num);
       } else if (prop === 'rot' && !isNaN(num)) {
         item.rot = num;
-      } else if (prop === 'arcArrow') {
-        item.arcArrow = Boolean(rawVal);
       } else if (prop === 'text') {
         item.text = rawVal;
+      } else if (prop === 'arcArrow') {
+        item.arcArrow = Boolean(rawVal);
       } else if (prop === 'stroke') {
         item.stroke = rawVal;
       } else if (prop === 'sw' && !isNaN(num)) {
@@ -4791,99 +4958,68 @@ json.dumps({
       } else if (prop === 'fill') {
         item.fill = rawVal;
       }
+
       renderSvgStudioCanvas();
-    }
-
-    function moveSelectedSvgElement(delta) {
-      const idx = svgStudioState.selectedIndex;
-      if (idx < 0 || idx >= svgStudioState.items.length) return;
-      const targetIdx = idx + delta;
-      if (targetIdx < 0 || targetIdx >= svgStudioState.items.length) return;
-      const [moved] = svgStudioState.items.splice(idx, 1);
-      svgStudioState.items.splice(targetIdx, 0, moved);
-      svgStudioState.selectedIndex = targetIdx;
-      renderSvgStudioCanvas();
-    }
-
-    function deleteSelectedSvgElement() {
-      if (svgStudioState.selectedIndex < 0) return;
-      svgStudioState.items.splice(svgStudioState.selectedIndex, 1);
-      svgStudioState.selectedIndex = svgStudioState.items.length - 1;
-      renderSvgStudioCanvas();
-    }
-
-    function toggleSvgRawSourceEditor() {
-      const ta = document.getElementById('svg-raw-code-textarea');
-      if (ta) ta.classList.toggle('hidden');
-    }
-
-    function syncStudioFromRawSvg(rawMarkup) {
-      svgStudioState.rawSvgOverride = rawMarkup;
-      const stage = document.getElementById('svg-studio-stage');
-      if (stage) stage.innerHTML = rawMarkup;
-      syncSvgInspectorPanel();
     }
 
     function saveSvgStudioToCanvas() {
-      const sl = getTargetSlideForInsertion();
-      if (!sl) return;
-
-      const finalMarkup = svgStudioState.rawSvgOverride !== null
-        ? svgStudioState.rawSvgOverride
-        : compileSvgItemsToMarkup(svgStudioState.items);
+      const markup = svgStudioState.rawSvgOverride || compileSvgItemsToMarkup(svgStudioState.items);
+      const serializedItems = svgStudioState.rawSvgOverride ? [] : JSON.parse(JSON.stringify(svgStudioState.items));
 
       if (appState.editingSvgCardId) {
         const pg = getActivePage();
         if (pg) {
-          for (const slide of pg.slides) {
-            const found = (slide.cards || []).find(c => c.id === appState.editingSvgCardId);
+          for (const sl of pg.slides) {
+            const found = (sl.cards || []).find(c => c.id === appState.editingSvgCardId);
             if (found) {
-              found.svgMarkup = finalMarkup;
-              found.svgItems = svgStudioState.rawSvgOverride === null
-                ? JSON.parse(JSON.stringify(svgStudioState.items))
-                : null;
+              found.svgMarkup = markup;
+              found.svgItems = serializedItems;
               break;
             }
           }
         }
         appState.editingSvgCardId = null;
-        showToast('Updated SVG diagram');
-      } else {
-        sl.cards.push({
-          id: 'card-' + Date.now(),
-          type: 'svg',
-          title: 'Engineering Diagram',
-          x: 90,
-          y: 80,
-          w: 460,
-          h: 240,
-          svgMarkup: finalMarkup,
-          svgItems: svgStudioState.rawSvgOverride === null
-            ? JSON.parse(JSON.stringify(svgStudioState.items))
-            : null
-        });
-        showToast('Inserted editable SVG diagram');
+        saveNotebookToLocalStorage();
+        renderActivePageSlides();
+        closeModal('svg-modal');
+        showToast('Updated Engineering Vector Diagram');
+        return;
       }
 
+      const sl = getTargetSlideForInsertion();
+      if (!sl) return;
+      sl.cards.push({
+        id: 'card-' + Date.now(),
+        type: 'svg',
+        title: 'Engineering Diagram',
+        svgMarkup: markup,
+        svgItems: serializedItems,
+        x: 90,
+        y: 80,
+        w: 480,
+        h: 260
+      });
       saveNotebookToLocalStorage();
       renderActivePageSlides();
       closeModal('svg-modal');
+      showToast('Inserted Engineering Vector Diagram');
     }
 
     function openIframeModal() {
-      const presetBox = document.getElementById('iframe-preset-buttons');
-      if (presetBox) {
-        presetBox.innerHTML = '';
-        (appState.notebook.iframePresets || DEFAULT_IFRAME_PRESETS).forEach(pr => {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-red-50 text-slate-800 border border-slate-200 font-semibold text-[11px] cursor-pointer';
-          b.textContent = pr.title;
-          b.onclick = () => {
-            document.getElementById('iframe-title-input').value = pr.title;
-            document.getElementById('iframe-url-input').value = pr.url;
+      const box = document.getElementById('iframe-preset-buttons');
+      if (box) {
+        box.innerHTML = '';
+        const presets = (appState.notebook && appState.notebook.iframePresets) || DEFAULT_IFRAME_PRESETS;
+        presets.forEach(p => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-red-50 border border-slate-200 text-slate-800 font-semibold cursor-pointer';
+          btn.textContent = p.title;
+          btn.onclick = () => {
+            document.getElementById('iframe-title-input').value = p.title;
+            document.getElementById('iframe-url-input').value = p.url;
           };
-          presetBox.appendChild(b);
+          box.appendChild(btn);
         });
       }
       openModal('iframe-modal');
@@ -4891,28 +5027,27 @@ json.dumps({
 
     function insertIframeCardFromModal() {
       const sl = getTargetSlideForInsertion();
-      const titleInp = document.getElementById('iframe-title-input');
-      const urlInp = document.getElementById('iframe-url-input');
-      const url = (urlInp && urlInp.value || '').trim();
-      if (!sl || !url) {
-        showToast('Please enter a valid HTTPS simulator URL');
+      if (!sl) return;
+      const title = (document.getElementById('iframe-title-input').value || '').trim() || 'Interactive Simulator';
+      const url = (document.getElementById('iframe-url-input').value || '').trim();
+      if (!url) {
+        showToast('Please enter a valid simulator URL');
         return;
       }
       sl.cards.push({
         id: 'card-' + Date.now(),
         type: 'iframe',
-        title: (titleInp && titleInp.value.trim()) || 'Interactive Simulator',
+        title,
         url,
-        virtualWidth: 1280,
-        interactive: true,
-        x: 80,
+        x: 70,
         y: 60,
-        w: 960,
-        h: 540
+        w: 680,
+        h: 440
       });
       saveNotebookToLocalStorage();
       renderActivePageSlides();
       closeModal('iframe-modal');
+      showToast(`Embedded "${title}"`);
     }
 
     function openYouTubeModal() {
@@ -4926,56 +5061,55 @@ json.dumps({
       setTimeout(() => { if (idInp) idInp.focus(); }, 40);
     }
 
-    function parseYouTubeVideoId(rawInput) {
-      const val = (rawInput || '').trim();
-      if (!val) return '';
-      if (/^[A-Za-z0-9_-]{11}$/.test(val)) return val;
+    function extractYouTubeVideoId(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
       const patterns = [
-        /(?:youtube\.com\/watch\?.*v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([A-Za-z0-9_-]{11})/,
-        /[?&]v=([A-Za-z0-9_-]{11})/
+        /[?&]v=([A-Za-z0-9_-]{11})/,
+        /youtu\.be\/([A-Za-z0-9_-]{11})/,
+        /youtube\.com\/embed\/([A-Za-z0-9_-]{11})/,
+        /youtube\.com\/shorts\/([A-Za-z0-9_-]{11})/
       ];
-      for (const rx of patterns) {
-        const m = val.match(rx);
+      for (const re of patterns) {
+        const m = s.match(re);
         if (m && m[1]) return m[1];
       }
-      return val;
+      return s.replace(/[^A-Za-z0-9_-]/g, '');
     }
 
     function insertYouTubeCardFromModal() {
       const sl = getTargetSlideForInsertion();
-      const rawId = document.getElementById('yt-video-id-input')?.value || '';
-      const customTitle = (document.getElementById('yt-title-input')?.value || '').trim();
-      const startSec = parseInt(document.getElementById('yt-start-input')?.value || '0', 10);
-
-      const videoId = parseYouTubeVideoId(rawId);
-      if (!sl || !videoId) {
-        showToast('Please enter a valid YouTube Video ID or URL');
+      if (!sl) return;
+      const rawId = (document.getElementById('yt-video-id-input')?.value || '').trim();
+      const videoId = extractYouTubeVideoId(rawId);
+      if (!videoId) {
+        showToast('Please enter a YouTube Video ID or URL');
         return;
       }
-
-      const query = (!isNaN(startSec) && startSec > 0) ? `?start=${startSec}&rel=0` : '?rel=0';
-      const embedUrl = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}${query}`;
+      const title = (document.getElementById('yt-title-input')?.value || '').trim() || `YouTube Video (${videoId})`;
+      const startSec = parseInt(document.getElementById('yt-start-input')?.value || '0', 10);
+      const startQuery = (!isNaN(startSec) && startSec > 0) ? `&start=${startSec}` : '';
+      const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&modestbranding=1${startQuery}`;
 
       sl.cards.push({
         id: 'card-' + Date.now(),
         type: 'iframe',
-        title: customTitle || `YouTube Video (${videoId})`,
+        title,
         url: embedUrl,
-        virtualWidth: 1280,
-        interactive: true,
-        x: 160,
-        y: 80,
-        w: 800,
-        h: 450
+        x: 80 + (sl.cards.length % 4) * 20,
+        y: 70 + (sl.cards.length % 4) * 20,
+        w: 640,
+        h: 360
       });
       saveNotebookToLocalStorage();
       renderActivePageSlides();
       closeModal('youtube-modal');
-      showToast('Embedded YouTube video card');
+      showToast(`Embedded "${title}"`);
     }
 
     /* -----------------------------------------------------------------------
-       13. GITHUB PAGES PUBLISHING, MANIFEST MERGE & VECTOR PDF EXPORT
+       13. DUAL-REPOSITORY GITHUB PUBLISHING, JSON BACKUP & VECTOR PDF EXPORT
        ----------------------------------------------------------------------- */
     function openSyncModal() {
       try {
@@ -4983,18 +5117,24 @@ json.dumps({
         if (prefs.owner) document.getElementById('gh-owner-input').value = prefs.owner;
         if (prefs.repo) document.getElementById('gh-repo-input').value = prefs.repo;
         if (prefs.path) document.getElementById('gh-path-input').value = prefs.path;
+        if (prefs.instructorRepo) document.getElementById('gh-instructor-repo-input').value = prefs.instructorRepo;
+        if (prefs.instructorPath) document.getElementById('gh-instructor-path-input').value = prefs.instructorPath;
       } catch (_) {}
 
       let pubCount = 0;
+      let privCount = 0;
       (appState.notebook.sections || []).forEach(sec => {
         (sec.subsections || []).forEach(sub => {
           (sub.pages || []).forEach(pg => {
-            if (pg.published !== false) pubCount++;
+            if (pg.published === false) privCount++;
+            else pubCount++;
           });
         });
       });
       const badge = document.getElementById('manifest-published-badge');
-      if (badge) badge.textContent = `${pubCount} Published Pages`;
+      const privBadge = document.getElementById('manifest-private-badge');
+      if (badge) badge.textContent = `${pubCount} Public`;
+      if (privBadge) privBadge.textContent = `${privCount} Private`;
       openModal('sync-modal');
     }
 
@@ -5002,15 +5142,24 @@ json.dumps({
       const includeInk = Boolean(document.getElementById('include-ink-in-manifest-chk')?.checked);
       const cloned = JSON.parse(JSON.stringify(appState.notebook));
       cloned.exportedAt = new Date().toISOString();
-      if (!includeInk) {
-        (cloned.sections || []).forEach(sec => {
-          (sec.subsections || []).forEach(sub => {
-            (sub.pages || []).forEach(pg => {
+
+      // Strip all pages marked Private (published === false) so student manifests never contain instructor-only keys
+      (cloned.sections || []).forEach(sec => {
+        (sec.subsections || []).forEach(sub => {
+          sub.pages = (sub.pages || []).filter(pg => pg.published !== false);
+          if (!includeInk) {
+            sub.pages.forEach(pg => {
               (pg.slides || []).forEach(sl => { sl.strokes = []; });
             });
-          });
+          }
         });
-      }
+      });
+      return cloned;
+    }
+
+    function buildInstructorManifest() {
+      const cloned = JSON.parse(JSON.stringify(appState.notebook));
+      cloned.exportedAt = new Date().toISOString();
       return cloned;
     }
 
@@ -5023,7 +5172,164 @@ json.dumps({
       a.download = 'course-manifest.json';
       a.click();
       URL.revokeObjectURL(url);
-      showToast('Downloaded course-manifest.json');
+      showToast('Downloaded public student course-manifest.json');
+    }
+
+    function downloadInstructorManifest() {
+      const manifest = buildInstructorManifest();
+      const blob = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'instructor-manifest.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Downloaded full instructor-manifest.json (includes private pages)');
+    }
+
+    function saveGithubSyncPrefs() {
+      const owner = (document.getElementById('gh-owner-input').value || '').trim();
+      const repo = (document.getElementById('gh-repo-input').value || '').trim();
+      const path = (document.getElementById('gh-path-input').value || 'course-manifest.json').trim();
+      const instructorRepo = (document.getElementById('gh-instructor-repo-input').value || '').trim();
+      const instructorPath = (document.getElementById('gh-instructor-path-input').value || 'instructor-manifest.json').trim();
+
+      try {
+        localStorage.setItem(GH_PREFS_KEY, JSON.stringify({
+          owner,
+          repo,
+          path,
+          instructorRepo,
+          instructorPath
+        }));
+      } catch (_) {}
+
+      return {
+        owner,
+        repo,
+        path,
+        instructorRepo,
+        instructorPath,
+        token: (document.getElementById('gh-token-input').value || '').trim()
+      };
+    }
+
+    async function commitManifestFileToGithub({ owner, repo, path, token, manifestObj, commitMessage }) {
+      const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path}`;
+      let sha = null;
+      const getResp = await fetch(apiUrl, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' }
+      });
+      if (getResp.ok) {
+        const existing = await getResp.json();
+        sha = existing.sha || null;
+      }
+
+      const manifestStr = JSON.stringify(manifestObj, null, 2);
+      const b64Content = btoa(unescape(encodeURIComponent(manifestStr)));
+
+      const putResp = await fetch(apiUrl, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          message: commitMessage,
+          content: b64Content,
+          ...(sha ? { sha } : {})
+        })
+      });
+
+      if (!putResp.ok) {
+        const errTxt = await putResp.text();
+        throw new Error(errTxt);
+      }
+    }
+
+    async function pushManifestToGithub(target = 'student') {
+      const prefs = saveGithubSyncPrefs();
+      const isInstructor = target === 'instructor';
+      const repo = isInstructor ? prefs.instructorRepo : prefs.repo;
+      const path = isInstructor ? prefs.instructorPath : prefs.path;
+
+      if (!prefs.owner || !repo || !prefs.token) {
+        if (isInstructor) downloadInstructorManifest();
+        else downloadPublishedManifest();
+        return;
+      }
+
+      try {
+        showToast(isInstructor
+          ? `Syncing full instructor manifest to ${repo}/${path}...`
+          : `Publishing public student manifest to ${repo}/${path}...`);
+
+        const manifestObj = isInstructor ? buildInstructorManifest() : buildPublishedManifest();
+        await commitManifestFileToGithub({
+          owner: prefs.owner,
+          repo,
+          path,
+          token: prefs.token,
+          manifestObj,
+          commitMessage: isInstructor
+            ? `Sync full instructor manifest (${path}) via EngNotes`
+            : `Publish public student manifest (${path}) via EngNotes`
+        });
+
+        showToast(isInstructor
+          ? `Synced full notebook (incl. 🔒 Private pages) to ${repo}!`
+          : `Published public student pages to ${repo}!`);
+      } catch (err) {
+        console.error('GitHub API push error:', err);
+        showToast(`GitHub push to ${repo} failed — check repo/token permissions`);
+      }
+    }
+
+    async function pushBothManifestsToGithub() {
+      const prefs = saveGithubSyncPrefs();
+      if (!prefs.owner || !prefs.token) {
+        showToast('Enter GitHub Owner and Personal Access Token first');
+        return;
+      }
+      if (!prefs.repo && !prefs.instructorRepo) {
+        showToast('Enter at least one repository name (Student or Instructor)');
+        return;
+      }
+
+      try {
+        const syncedTargets = [];
+        if (prefs.repo) {
+          showToast(`1/2 Publishing public student manifest to ${prefs.repo}...`);
+          await commitManifestFileToGithub({
+            owner: prefs.owner,
+            repo: prefs.repo,
+            path: prefs.path || 'course-manifest.json',
+            token: prefs.token,
+            manifestObj: buildPublishedManifest(),
+            commitMessage: `Publish public student manifest via EngNotes`
+          });
+          syncedTargets.push(prefs.repo);
+        }
+        if (prefs.instructorRepo) {
+          showToast(`2/2 Syncing full instructor manifest to ${prefs.instructorRepo}...`);
+          await commitManifestFileToGithub({
+            owner: prefs.owner,
+            repo: prefs.instructorRepo,
+            path: prefs.instructorPath || 'instructor-manifest.json',
+            token: prefs.token,
+            manifestObj: buildInstructorManifest(),
+            commitMessage: `Sync full instructor manifest via EngNotes`
+          });
+          syncedTargets.push(prefs.instructorRepo);
+        }
+
+        closeModal('sync-modal');
+        showToast(`Successfully synced: ${syncedTargets.join(' & ')}`);
+      } catch (err) {
+        console.error('Dual-repo GitHub sync error:', err);
+        showToast('Dual-repo sync failed — check repository names & token scope');
+      }
     }
 
     function exportFullNotebookJson() {
@@ -5031,10 +5337,10 @@ json.dumps({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `EngNotes_Backup_${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = `${(appState.notebook.courseId || 'engnotes').replace(/[^a-zA-Z0-9_-]/g, '_')}-backup.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('Exported full course JSON backup');
+      showToast('Exported full JSON backup (includes all public & private pages)');
     }
 
     function handleImportFullJson(e) {
@@ -5044,17 +5350,17 @@ json.dumps({
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = JSON.parse(String(reader.result || '{}'));
+          const parsed = JSON.parse(String(reader.result || ''));
           if (parsed && Array.isArray(parsed.sections)) {
             appState.notebook = parsed;
             ensureValidSelectionPointers();
             const titleInput = document.getElementById('course-title-input');
-            if (titleInput) titleInput.value = appState.notebook.courseTitle || 'EngNotes Course';
+            if (titleInput) titleInput.value = parsed.courseTitle || 'EngNotes Course';
             saveNotebookToLocalStorage();
             renderNotebookTree();
             renderActivePageSlides();
             fitActiveSlideToViewport();
-            showToast('Imported course JSON successfully');
+            showToast('Imported notebook JSON successfully');
           }
         } catch (err) {
           showToast('Invalid JSON file');
@@ -5070,91 +5376,51 @@ json.dumps({
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const manifest = JSON.parse(String(reader.result || '{}'));
+          const manifest = JSON.parse(String(reader.result || ''));
           if (manifest && Array.isArray(manifest.sections)) {
-            mergeManifestIntoNotebook(manifest, true);
+            mergeManifestIntoNotebook(manifest, false);
             closeModal('sync-modal');
-            showToast('Merged course manifest into notebook');
+            showToast('Merged manifest (local private pages & ink preserved)');
           }
         } catch (_) {
-          showToast('Invalid course-manifest.json file');
+          showToast('Invalid manifest JSON');
         }
       };
       reader.readAsText(file);
     }
 
-    function mergeManifestIntoNotebook(manifest, replaceTitle) {
-      if (replaceTitle && manifest.courseTitle) {
-        appState.notebook.courseTitle = manifest.courseTitle;
-        const titleInput = document.getElementById('course-title-input');
-        if (titleInput) titleInput.value = manifest.courseTitle;
+    function mergeManifestIntoNotebook(manifest, replaceIfDefault) {
+      if (replaceIfDefault) {
+        appState.notebook = manifest;
+      } else {
+        manifest.sections.forEach(mSec => {
+          const existingSec = appState.notebook.sections.find(s => s.id === mSec.id);
+          if (!existingSec) {
+            appState.notebook.sections.push(mSec);
+          } else {
+            (mSec.subsections || []).forEach(mSub => {
+              const existingSub = (existingSec.subsections || []).find(sb => sb.id === mSub.id);
+              if (!existingSub) {
+                existingSec.subsections.push(mSub);
+              } else {
+                (mSub.pages || []).forEach(mPg => {
+                  const existingPg = (existingSub.pages || []).find(p => p.id === mPg.id);
+                  if (!existingPg) {
+                    existingSub.pages.push(mPg);
+                  }
+                });
+              }
+            });
+          }
+        });
       }
-      if (Array.isArray(manifest.iframePresets)) {
-        appState.notebook.iframePresets = manifest.iframePresets;
-      }
-      appState.notebook.sections = manifest.sections;
       ensureValidSelectionPointers();
+      const titleInput = document.getElementById('course-title-input');
+      if (titleInput) titleInput.value = appState.notebook.courseTitle || 'EngNotes Course';
       saveNotebookToLocalStorage();
       renderNotebookTree();
       renderActivePageSlides();
       fitActiveSlideToViewport();
-    }
-
-    async function pushManifestToGithub() {
-      const owner = (document.getElementById('gh-owner-input').value || '').trim();
-      const repo = (document.getElementById('gh-repo-input').value || '').trim();
-      const path = (document.getElementById('gh-path-input').value || 'course-manifest.json').trim();
-      const token = (document.getElementById('gh-token-input').value || '').trim();
-
-      try {
-        localStorage.setItem(GH_PREFS_KEY, JSON.stringify({ owner, repo, path }));
-      } catch (_) {}
-
-      if (!owner || !repo || !token) {
-        downloadPublishedManifest();
-        return;
-      }
-
-      const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${path}`;
-      try {
-        showToast('Publishing course-manifest.json to GitHub...');
-        let sha = null;
-        const getResp = await fetch(apiUrl, {
-          headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' }
-        });
-        if (getResp.ok) {
-          const existing = await getResp.json();
-          sha = existing.sha || null;
-        }
-
-        const manifestStr = JSON.stringify(buildPublishedManifest(), null, 2);
-        const b64Content = btoa(unescape(encodeURIComponent(manifestStr)));
-
-        const putResp = await fetch(apiUrl, {
-          method: 'PUT',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: 'application/vnd.github+json',
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            message: `Update ${path} via EngNotes`,
-            content: b64Content,
-            ...(sha ? { sha } : {})
-          })
-        });
-
-        if (!putResp.ok) {
-          const errTxt = await putResp.text();
-          throw new Error(errTxt);
-        }
-
-        closeModal('sync-modal');
-        showToast('Published to GitHub! Pages will update in ~30s.');
-      } catch (err) {
-        console.error('GitHub API push error:', err);
-        showToast('GitHub push failed — check repo/token permissions');
-      }
     }
 
     function resetToDefaultSemesterTemplate() {
@@ -5166,7 +5432,7 @@ json.dumps({
       renderNotebookTree();
       renderActivePageSlides();
       fitActiveSlideToViewport();
-      showToast('Reset to clean 15-week EngNotes template');
+      showToast('Reset to 15-week engineering course template');
     }
 
     function exportToPDF() {
@@ -5175,12 +5441,13 @@ json.dumps({
       if (!pg || !printBox) return;
       printBox.innerHTML = '';
 
-      pg.slides.forEach(slide => {
+      pg.slides.forEach((slide, idx) => {
         const dims = PAGE_DIMENSIONS[slide.format || pg.format || '16:9'] || PAGE_DIMENSIONS['16:9'];
         const pageDiv = document.createElement('div');
         pageDiv.className = `print-slide-page grid-${slide.grid || 'blank'}`;
         pageDiv.style.width = dims.width + 'px';
         pageDiv.style.height = dims.height + 'px';
+        pageDiv.dataset.printSlideIndex = String(idx);
 
         const cardsLayer = document.createElement('div');
         cardsLayer.className = 'cards-layer';
@@ -5202,27 +5469,43 @@ json.dumps({
       if (window.Prism) {
         try { Prism.highlightAllUnder(printBox); } catch (_) {}
       }
+
+      const triggerPrintDialog = () => {
+        const imgs = Array.from(printBox.querySelectorAll('img'));
+        const pendingImgs = imgs
+          .filter(img => !img.complete)
+          .map(img => new Promise(res => {
+            img.onload = res;
+            img.onerror = res;
+          }));
+
+        Promise.all(pendingImgs).then(() => {
+          requestAnimationFrame(() => window.print());
+        });
+      };
+
       if (window.MathJax && window.MathJax.typesetPromise) {
-        window.MathJax.typesetPromise([printBox]).then(() => window.print()).catch(() => window.print());
+        window.MathJax.typesetPromise([printBox])
+          .then(triggerPrintDialog)
+          .catch(triggerPrintDialog);
       } else {
-        window.print();
+        triggerPrintDialog();
       }
     }
 
     /* -----------------------------------------------------------------------
-       14. GLOBAL CLIPBOARD PASTE, KEYBOARD SHORTCUTS & MODALS
+       14. GLOBAL CLIPBOARD PASTE, KEYBOARD SHORTCUTS & MODAL UTILITIES
        ----------------------------------------------------------------------- */
     function setupGlobalPasteAndKeyboardShortcuts() {
       window.addEventListener('paste', (e) => {
-        if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
-        const items = (e.clipboardData && e.clipboardData.items) || [];
-        for (const item of items) {
+        if (!e.clipboardData || !e.clipboardData.items) return;
+        for (const item of e.clipboardData.items) {
           if (item.type && item.type.startsWith('image/')) {
             const file = item.getAsFile();
             if (file) {
               e.preventDefault();
               readImageFileAndInsertCard(file);
-              return;
+              break;
             }
           }
         }
@@ -5230,6 +5513,20 @@ json.dumps({
 
       window.addEventListener('keydown', (e) => {
         if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+
+        if (appState.presentationMode) {
+          if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+            e.preventDefault();
+            stepPresentationSlide(1);
+          } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+            e.preventDefault();
+            stepPresentationSlide(-1);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            exitPresentationMode();
+          }
+          return;
+        }
 
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
           e.preventDefault();
@@ -5243,24 +5540,16 @@ json.dumps({
           return;
         }
 
-        if (appState.presentationMode) {
-          if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') {
-            e.preventDefault();
-            stepPresentationSlide(1);
-          } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-            e.preventDefault();
-            stepPresentationSlide(-1);
-          } else if (e.key === 'Escape') {
-            exitPresentationMode();
-          }
-          return;
-        }
-
         if (e.key.toLowerCase() === 'v') setTool('select');
         if (e.key.toLowerCase() === 'p') setTool('pen');
         if (e.key.toLowerCase() === 'h') setTool('highlighter');
         if (e.key.toLowerCase() === 'e') setTool('eraser');
         if (e.key.toLowerCase() === 'l') setTool('lasso');
+
+        if ((e.key === 'Delete' || e.key === 'Backspace') && appState.selectedCardId) {
+          const sl = getTargetSlideForInsertion();
+          if (sl) deleteCardFromSlide(sl, appState.selectedCardId);
+        }
       });
     }
 
@@ -5280,29 +5569,29 @@ json.dumps({
       }
     }
 
-    let toastTimer = null;
+    let toastTimeout = null;
     function showToast(msg) {
-      const el = document.getElementById('toast-banner');
-      if (!el) return;
-      el.textContent = msg;
-      el.classList.remove('opacity-0');
-      el.classList.add('opacity-100');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => {
-        el.classList.remove('opacity-100');
-        el.classList.add('opacity-0');
+      const banner = document.getElementById('toast-banner');
+      if (!banner) return;
+      banner.textContent = msg;
+      banner.classList.remove('opacity-0');
+      banner.classList.add('opacity-100');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        banner.classList.remove('opacity-100');
+        banner.classList.add('opacity-0');
       }, 2800);
     }
 
     function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, s => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-      }[s]));
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     }
 
-    window.onload = function () {
-      initEngNotesApp();
-    };
+    window.addEventListener('DOMContentLoaded', initEngNotesApp);
   </script>
 </body>
 </html>
