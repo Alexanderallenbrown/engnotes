@@ -1,36 +1,43 @@
 #!/usr/bin/env python3
 """
-migrate_jupyter_html_to_engnotes.py
-Migrates standard Jupyter notebook-based HTML course websites (Jupyter Book,
-Sphinx/PyData, nbconvert HTML, or a local folder of .html/.ipynb course pages)
-into an EngNotes V4.4 `course-manifest.json` bundle.
+jupyter_site_to_engnotes_migrator.py
 
-Preserves all Reveal.js migrator features plus standard notebook HTML semantics:
-  - Crawls a live course URL (e.g. https://alexanderallenbrown.github.io/ME480_FA25_Students/)
-    OR walks a local directory of built HTML / .ipynb files.
-  - Detects weekly/unit hierarchy from sidebar navigation or filenames (Week 1..15).
-  - Splits long Jupyter notebook pages into clean paginated 16:9 or A4 EngNotes slides
-    (starting new slides on H1/H2 section breaks or whenever vertical height fills).
-  - Converts `YouTubeVideo('...')` calls and `%%html` / `HTML(...)` / `<iframe src="...">`
-    embeds directly into interactive EngNotes `iframe` cards.
-  - Converts Markdown + MathJax (`$...$`, `$$...$$`, `\\(...\\)`, `\\[...\\]`) into
-    clean Markdown cards.
-  - Converts code cells (`div.highlight`, `pre`, `div.jp-CodeCell`) + executed plot
-    outputs (`div.output_png img`, `div.jp-OutputArea-output img`) into syntax-highlighted
-    EngNotes Code Block cards with attached plot images.
-  - Resolves relative figure URLs (`_images/...`, `figures/...`) into either embedded
-    base64 data URLs or absolute hosted URLs.
+Crawls a hosted static Jupyter course website (e.g., Jupyter Book, Quarto, MyST, or
+nbconvert HTML pages like https://alexanderallenbrown.github.io/ES103_SP26) — OR a local
+folder of .ipynb / .html notebooks — and imports all pages into a single `"Readings"`
+section (or custom `--section`) in an EngNotes `course-manifest.json` bundle.
 
-Usage (Live URL):
-  python3 migrate_jupyter_html_to_engnotes.py \
-    --url "https://alexanderallenbrown.github.io/ME480_FA25_Students/" \
+Card Mapping:
+  - Text paragraphs, lists, headings, and MathJax/KaTeX equations ($...$, $$...$$) -> `markdown` cards
+  - Code blocks (`pre > code`, Jupyter input cells, or .ipynb code cells) -> `code` cards
+  - Images, embedded Matplotlib PNG/SVGs, and figures -> `image` cards
+  - Embedded YouTube `<iframe>` elements -> `youtube` video cards
+  - Embedded Simulation / interactive web `<iframe>` elements -> `iframe` cards
+
+Operational Features:
+  - Places all pages into one `"Readings"` section by default (sorted naturally: reading_01, reading_02, ...)
+  - Real-time unbuffered logging (`flush=True`) as each page is fetched, parsed, and saved
+  - Reports exact KB / MB written to the JSON manifest per page
+  - Atomic checkpoint save after EVERY page (safe to Ctrl+C anytime)
+  - Automatic resume: skips pages already present in `--out` unless `--force` is passed
+
+Usage:
+  # 1. Crawl the entire site as pages inside one "Readings" section:
+  python3 jupyter_site_to_engnotes_migrator.py \
+    --url "https://alexanderallenbrown.github.io/ES103_SP26" \
     --out "./course-manifest.json" \
-    --course-id "ME480-FA25" \
-    --course-title "ME 480 — Course Notes"
+    --course-id "ES-103" \
+    --course-title "ES 103 — Course Readings"
 
-Usage (Local HTML / Repo Folder):
-  python3 migrate_jupyter_html_to_engnotes.py \
-    --local-dir "./ME480_FA25_Students/_build/html" \
+  # 2. Only import pages whose URL/title matches 'reading(s)':
+  python3 jupyter_site_to_engnotes_migrator.py \
+    --url "https://alexanderallenbrown.github.io/ES103_SP26" \
+    --out "./course-manifest.json" \
+    --filter readings
+
+  # 3. Convert from a local checkout of .ipynb / .html files:
+  python3 jupyter_site_to_engnotes_migrator.py \
+    --input-dir "./ES103_SP26" \
     --out "./course-manifest.json"
 """
 
@@ -38,16 +45,48 @@ import argparse
 import base64
 import json
 import mimetypes
+import os
 import re
+import signal
+import sys
 import time
-from html import unescape
-from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
-from urllib.parse import urljoin, urlparse, urldefrag
-from urllib.request import Request, urlopen
+from urllib.parse import parse_qs, urldefrag, urljoin, urlparse
 
-SECTION_COLORS = ['#800000', '#991b1b', '#660000', '#b91c1c', '#7f1d1d', '#a16207']
+try:
+    import requests
+    from bs4 import BeautifulSoup, NavigableString, Tag
+except ImportError as exc:
+    raise SystemExit(
+        "Required packages missing. Install them with:\n"
+        "  pip install beautifulsoup4 requests"
+    ) from exc
+
+
+STOP_REQUESTED = False
+
+
+def _handle_sigint(signum: int, frame: Any) -> None:
+    global STOP_REQUESTED
+    if not STOP_REQUESTED:
+        STOP_REQUESTED = True
+        print(
+            "\n[!] Ctrl+C detected — finishing current page & atomic JSON save cleanly before exiting...",
+            flush=True
+        )
+    else:
+        print("\n[!] Second Ctrl+C detected — exiting immediately.", flush=True)
+        sys.exit(1)
+
+
+signal.signal(signal.SIGINT, _handle_sigint)
+
+
+SECTION_COLORS = [
+    "#800000", "#1e3a8a", "#065f46", "#991b1b",
+    "#a16207", "#4c1d95", "#0f766e", "#7f1d1d"
+]
 
 DEFAULT_IFRAME_PRESETS = [
     {
@@ -69,619 +108,824 @@ PAGE_DIMS = {
     "a4": (794, 1123),
 }
 
-USER_AGENT = "Mozilla/5.0 (compatible; EngNotesCourseMigrator/1.0)"
+
+# ---------------------------------------------------------------------------
+# Formatting, Natural Sorting, Atomic Save & Resume Helpers
+# ---------------------------------------------------------------------------
+def format_size_kb_mb(num_bytes: int) -> str:
+    kb = num_bytes / 1024.0
+    mb = num_bytes / (1024.0 * 1024.0)
+    if mb >= 1.0:
+        return f"{kb:,.1f} KB ({mb:.2f} MB)"
+    return f"{kb:,.1f} KB ({mb:.3f} MB)"
+
+
+def slugify(text: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "-", text.strip().lower()).strip("-")
+    return cleaned or "item"
+
+
+def natural_sort_key(text: str) -> List[Any]:
+    """Splits digits from text so reading_02 sorts before reading_10."""
+    return [int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", text or "")]
+
+
+def atomic_write_json(out_path: Path, data: Dict[str, Any]) -> int:
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = out_path.with_name(f".{out_path.name}.tmp")
+    encoded = json.dumps(data, indent=2, ensure_ascii=False).encode("utf-8")
+
+    with tmp_path.open("wb") as f:
+        f.write(encoded)
+        f.flush()
+        os.fsync(f.fileno())
+
+    os.replace(tmp_path, out_path)
+    return len(encoded)
+
+
+def load_or_init_manifest(out_path: Path, course_id: str, course_title: str) -> Tuple[Dict[str, Any], Set[str], Set[str]]:
+    converted_sources: Set[str] = set()
+    converted_titles: Set[str] = set()
+
+    if out_path.is_file():
+        print(f"[RESUME] Found existing manifest at: {out_path}", flush=True)
+        try:
+            manifest = json.loads(out_path.read_text(encoding="utf-8"))
+            if isinstance(manifest, dict) and isinstance(manifest.get("sections"), list):
+                existing_bytes = out_path.stat().st_size
+                for sec in manifest.get("sections", []):
+                    for sub in sec.get("subsections", []):
+                        for pg in sub.get("pages", []):
+                            if pg.get("sourceUrl"):
+                                converted_sources.add(str(pg["sourceUrl"]).strip().lower())
+                            if pg.get("sourceFile"):
+                                converted_sources.add(str(pg["sourceFile"]).strip().lower())
+                            if pg.get("title"):
+                                converted_titles.add(str(pg["title"]).strip().lower())
+                print(
+                    f"[RESUME] Loaded existing manifest ({format_size_kb_mb(existing_bytes)}, "
+                    f"{len(manifest['sections'])} section(s), {len(converted_titles)} existing notebook(s)).",
+                    flush=True
+                )
+                return manifest, converted_sources, converted_titles
+        except Exception as exc:
+            backup = out_path.with_suffix(f".corrupt-{int(time.time())}.json")
+            out_path.replace(backup)
+            print(f"[WARN] Corrupt existing JSON backed up to {backup} ({exc}). Starting fresh.", flush=True)
+
+    print(f"[INIT] Creating new EngNotes manifest at: {out_path}", flush=True)
+    manifest = {
+        "courseId": course_id,
+        "courseTitle": course_title,
+        "exportedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "iframePresets": DEFAULT_IFRAME_PRESETS,
+        "sections": []
+    }
+    return manifest, converted_sources, converted_titles
 
 
 # ---------------------------------------------------------------------------
-# HTTP / Local Resource Fetching Helpers
+# Iframe Classification (YouTube Video Card vs Simulation Iframe Card)
 # ---------------------------------------------------------------------------
-def fetch_url_bytes(url: str, timeout: int = 20) -> Optional[Tuple[bytes, str]]:
-    try:
-        req = Request(url, headers={"User-Agent": USER_AGENT})
-        with urlopen(req, timeout=timeout) as resp:
-            ctype = resp.headers.get("Content-Type", "")
-            return resp.read(), ctype
-    except Exception as exc:
-        print(f"  [WARN] Could not fetch {url}: {exc}")
+def extract_youtube_video_id(url: str) -> Optional[str]:
+    if not url:
+        return None
+    parsed = urlparse(url.strip())
+    host = (parsed.netloc or "").lower()
+    path = (parsed.path or "").strip("/")
+
+    if "youtu.be" in host:
+        vid = path.split("/")[0]
+        return vid if re.match(r"^[A-Za-z0-9_-]{6,20}$", vid) else None
+
+    if "youtube.com" in host or "youtube-nocookie.com" in host:
+        if path.startswith("embed/"):
+            vid = path.split("/", 1)[1].split("/")[0]
+            return vid if re.match(r"^[A-Za-z0-9_-]{6,20}$", vid) else None
+        if path.startswith("v/"):
+            vid = path.split("/", 1)[1].split("/")[0]
+            return vid if re.match(r"^[A-Za-z0-9_-]{6,20}$", vid) else None
+        if path == "watch":
+            qs = parse_qs(parsed.query)
+            vid = (qs.get("v") or [None])[0]
+            return vid if vid and re.match(r"^[A-Za-z0-9_-]{6,20}$", vid) else None
+
+    return None
+
+
+def _parse_dimension_attr(val: Optional[str]) -> Optional[int]:
+    if not val:
+        return None
+    m = re.match(r"^\s*(\d+)(?:px)?\s*$", str(val), flags=re.IGNORECASE)
+    return int(m.group(1)) if m else None
+
+
+def classify_iframe_element(
+    iframe_tag: Tag,
+    page_url: Optional[str],
+    default_sim_idx: int,
+    default_yt_idx: int
+) -> Optional[Dict[str, Any]]:
+    raw_src = (iframe_tag.get("src") or iframe_tag.get("data-src") or "").strip()
+    if not raw_src or raw_src.lower().startswith(("about:blank", "javascript:")):
         return None
 
+    if raw_src.startswith("//"):
+        resolved_url = "https:" + raw_src
+    elif page_url:
+        resolved_url = urljoin(page_url, raw_src)
+    else:
+        resolved_url = raw_src
 
-def resolve_asset_src(
-    raw_src: str,
-    page_base_url: Optional[str],
-    local_page_path: Optional[Path],
-    inline_images: bool = True
+    attr_title = (iframe_tag.get("title") or iframe_tag.get("aria-label") or "").strip()
+    raw_w = _parse_dimension_attr(iframe_tag.get("width"))
+    raw_h = _parse_dimension_attr(iframe_tag.get("height"))
+
+    yt_id = extract_youtube_video_id(resolved_url)
+    if yt_id:
+        title = attr_title if (attr_title and attr_title.lower() != "youtube video player") else f"Video Lecture {default_yt_idx}"
+        return {
+            "kind": "youtube",
+            "title": title,
+            "videoId": yt_id,
+            "url": f"https://www.youtube.com/watch?v={yt_id}",
+            "embedUrl": f"https://www.youtube.com/embed/{yt_id}",
+            "preferredHeight": 405
+        }
+
+    virtual_width = raw_w if (raw_w and raw_w >= 640) else 1280
+    if raw_h and 220 <= raw_h <= 700:
+        pref_h = raw_h
+    elif raw_w and raw_h and raw_w > 0:
+        pref_h = max(320, min(560, int(round(720 * (raw_h / raw_w)))))
+    else:
+        pref_h = 460
+
+    if not attr_title:
+        parsed = urlparse(resolved_url)
+        slug_part = Path(parsed.path.rstrip("/")).name or parsed.netloc
+        clean_name = re.sub(r"[-_]+", " ", slug_part).strip().title()
+        attr_title = clean_name if clean_name else f"Interactive Simulation {default_sim_idx}"
+
+    preset_id = None
+    for preset in DEFAULT_IFRAME_PRESETS:
+        if resolved_url.rstrip("/").startswith(preset["url"].rstrip("/")):
+            preset_id = preset["id"]
+            virtual_width = preset.get("virtualWidth", virtual_width)
+            if attr_title.lower() in ("", "iframe", "simulation"):
+                attr_title = preset["title"]
+            break
+
+    block: Dict[str, Any] = {
+        "kind": "iframe",
+        "title": attr_title,
+        "url": resolved_url,
+        "virtualWidth": virtual_width,
+        "preferredHeight": pref_h
+    }
+    if preset_id:
+        block["presetId"] = preset_id
+
+    return block
+
+
+# ---------------------------------------------------------------------------
+# Image Fetching & Data-URL Conversion
+# ---------------------------------------------------------------------------
+def fetch_image_as_data_url(
+    src: str,
+    base_url: Optional[str],
+    local_base_dir: Optional[Path],
+    session: Optional[requests.Session],
+    img_cache: Dict[str, Optional[str]]
 ) -> Optional[str]:
-    """
-    Resolves relative image/iframe asset URLs against either the remote page URL
-    or the local HTML file directory. Optionally inlines images as data: URLs.
-    """
-    if not raw_src:
+    if not src:
         return None
-    src = raw_src.strip()
-    if src.startswith("data:"):
-        return src
-    if src.startswith("//"):
-        src = "https:" + src
-
-    # Remote HTTP(S) mode
-    if page_base_url:
-        abs_url = urljoin(page_base_url, src)
-        if not inline_images:
-            return abs_url
-        fetched = fetch_url_bytes(abs_url)
-        if fetched:
-            raw_bytes, ctype = fetched
-            mime = ctype.split(";")[0].strip() if ctype else ""
-            if not mime or not mime.startswith("image/"):
-                guessed, _ = mimetypes.guess_type(abs_url)
-                mime = guessed or "image/png"
-            b64 = base64.b64encode(raw_bytes).decode("ascii")
-            return f"data:{mime};base64,{b64}"
-        return abs_url
-
-    # Local filesystem mode
-    if src.startswith(("http://", "https://")):
+    src = src.strip()
+    if src.startswith("data:image/"):
         return src
 
-    if local_page_path:
-        clean_rel = src.split("?")[0].split("#")[0]
-        candidate = (local_page_path.parent / clean_rel).resolve()
-        if candidate.exists() and candidate.is_file():
-            if inline_images:
-                mime, _ = mimetypes.guess_type(str(candidate))
-                mime = mime or "image/png"
-                b64 = base64.b64encode(candidate.read_bytes()).decode("ascii")
-                return f"data:{mime};base64,{b64}"
-            return src
+    resolved_key = urljoin(base_url, src) if base_url else str((local_base_dir / src).resolve()) if local_base_dir else src
+    if resolved_key in img_cache:
+        return img_cache[resolved_key]
 
-    return src
+    try:
+        if base_url and resolved_key.startswith(("http://", "https://")):
+            sess = session or requests.Session()
+            resp = sess.get(resolved_key, timeout=20)
+            resp.raise_for_status()
+            raw_bytes = resp.content
+            content_type = (resp.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            if not content_type.startswith("image/"):
+                guessed, _ = mimetypes.guess_type(urlparse(resolved_key).path)
+                content_type = guessed or "image/png"
+        else:
+            img_path = Path(resolved_key)
+            if not img_path.is_file() and local_base_dir:
+                img_path = (local_base_dir / src.lstrip("/")).resolve()
+            if not img_path.is_file():
+                img_cache[resolved_key] = None
+                return None
+            raw_bytes = img_path.read_bytes()
+            guessed, _ = mimetypes.guess_type(str(img_path))
+            content_type = guessed or "image/png"
 
-
-# ---------------------------------------------------------------------------
-# Sidebar Navigation & Internal Page Link Discovery
-# ---------------------------------------------------------------------------
-class NavLinkExtractor(HTMLParser):
-    """
-    Extracts <a href="..."> links and their visible text + parent section headings
-    from Jupyter Book / Sphinx / nbconvert index pages.
-    """
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
-        self.links: List[Dict[str, str]] = []
-        self._in_a = False
-        self._curr_href = ""
-        self._curr_text: List[str] = []
-        self._in_caption = False
-        self._curr_section = "Course Modules"
-        self._caption_buf: List[str] = []
-        self._page_title = ""
-        self._in_title = False
-        self._title_buf: List[str] = []
-
-    def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
-        t = tag.lower()
-        attr_map = {k.lower(): (v or "") for k, v in attrs}
-        cls = attr_map.get("class", "").lower()
-
-        if t == "title":
-            self._in_title = True
-            self._title_buf = []
-        elif t == "p" and ("caption" in cls or "toctree" in cls):
-            self._in_caption = True
-            self._caption_buf = []
-        elif t == "a":
-            href = attr_map.get("href", "").strip()
-            if href and not href.startswith(("#", "mailto:", "javascript:")):
-                self._in_a = True
-                self._curr_href = href
-                self._curr_text = []
-
-    def handle_endtag(self, tag: str) -> None:
-        t = tag.lower()
-        if t == "title":
-            self._in_title = False
-            self._page_title = "".join(self._title_buf).strip()
-        elif t == "p" and self._in_caption:
-            self._in_caption = False
-            cap = re.sub(r"\s+", " ", "".join(self._caption_buf)).strip()
-            if cap:
-                self._curr_section = cap
-        elif t == "a" and self._in_a:
-            self._in_a = False
-            label = re.sub(r"\s+", " ", "".join(self._curr_text)).strip()
-            if self._curr_href:
-                self.links.append({
-                    "href": self._curr_href,
-                    "title": label,
-                    "section": self._curr_section
-                })
-
-    def handle_data(self, data: str) -> None:
-        if self._in_title:
-            self._title_buf.append(data)
-        if self._in_caption:
-            self._caption_buf.append(data)
-        if self._in_a:
-            self._curr_text.append(data)
+        b64 = base64.b64encode(raw_bytes).decode("ascii")
+        data_url = f"data:{content_type};base64,{b64}"
+        img_cache[resolved_key] = data_url
+        return data_url
+    except Exception as exc:
+        print(f"     [WARN] Could not embed image '{src}': {exc}", flush=True)
+        img_cache[resolved_key] = None
+        return None
 
 
 # ---------------------------------------------------------------------------
-# Jupyter Notebook HTML Content Parser (nbconvert / Jupyter Book / Quarto)
+# HTML / MathJax / KaTeX -> Clean Markdown with Preserved LaTeX
 # ---------------------------------------------------------------------------
-class JupyterHtmlBlockParser(HTMLParser):
-    """
-    Parses a built Jupyter Notebook HTML page into structured EngNotes blocks:
-      - {"type": "heading", "level": 1..3, "text": "..."}
-      - {"type": "markdown", "text": "..."}
-      - {"type": "code", "code": "...", "language": "Python"|"MATLAB"|"C++"}
-      - {"type": "image", "src": "...", "alt": "...", "is_output": bool}
-      - {"type": "iframe", "url": "...", "title": "..."}
-    """
+def _clean_math_tex(tex: str) -> str:
+    tex = tex.strip()
+    if tex.startswith("$$") and tex.endswith("$$") and len(tex) >= 4:
+        tex = tex[2:-2].strip()
+    elif tex.startswith("$") and tex.endswith("$") and len(tex) >= 2:
+        tex = tex[1:-1].strip()
+    elif tex.startswith(r"\[") and tex.endswith(r"\]"):
+        tex = tex[2:-2].strip()
+    elif tex.startswith(r"\(") and tex.endswith(r"\)"):
+        tex = tex[2:-2].strip()
+    return tex
 
-    SKIP_TAGS = {"script", "style", "head", "nav", "footer", "header"}
-    SKIP_CLASS_TOKENS = (
-        "bd-sidebar", "bd-header", "bd-footer", "bd-toc", "bd-search",
-        "prev-next-area", "headerlink", "prompt", "jp-InputPrompt",
-        "jp-OutputPrompt", "copybtn", "print-main-content"
+
+def html_node_to_markdown(node: Any) -> str:
+    if isinstance(node, NavigableString):
+        return str(node)
+
+    if not isinstance(node, Tag):
+        return ""
+
+    tag_name = node.name.lower()
+    classes = set(node.get("class") or [])
+
+    if tag_name in ("script", "style", "button", "noscript"):
+        if tag_name == "script" and "math/tex" in (node.get("type") or "").lower():
+            tex = _clean_math_tex(node.get_text())
+            is_display = "mode=display" in (node.get("type") or "").lower()
+            return f"\n\n$$\n{tex}\n$$\n\n" if is_display else f"${tex}$"
+        return ""
+
+    if "headerlink" in classes or "anchor-link" in classes or "copybtn" in classes:
+        return ""
+
+    if "katex-display" in classes or "MathJax_Display" in classes or (
+        tag_name == "div" and ("math" in classes or "arithmatex" in classes)
+    ):
+        ann = node.find("annotation", attrs={"encoding": "application/x-tex"})
+        if ann:
+            return f"\n\n$$\n{_clean_math_tex(ann.get_text())}\n$$\n\n"
+        raw_tex = _clean_math_tex(node.get_text())
+        return f"\n\n$$\n{raw_tex}\n$$\n\n" if raw_tex else ""
+
+    if "katex" in classes or "MathJax" in classes or (
+        tag_name == "span" and ("math" in classes or "arithmatex" in classes)
+    ):
+        ann = node.find("annotation", attrs={"encoding": "application/x-tex"})
+        if ann:
+            return f"${_clean_math_tex(ann.get_text())}$"
+        raw_tex = _clean_math_tex(node.get_text())
+        return f"${raw_tex}$" if raw_tex else ""
+
+    if tag_name in ("h1", "h2", "h3", "h4", "h5", "h6"):
+        level = int(tag_name[1])
+        inner = "".join(html_node_to_markdown(c) for c in node.children).strip()
+        inner = re.sub(r"[¶#]+$", "", inner).strip()
+        return f"\n\n{'#' * level} {inner}\n\n" if inner else ""
+
+    if tag_name in ("strong", "b"):
+        inner = "".join(html_node_to_markdown(c) for c in node.children).strip()
+        return f"**{inner}**" if inner else ""
+
+    if tag_name in ("em", "i"):
+        inner = "".join(html_node_to_markdown(c) for c in node.children).strip()
+        return f"*{inner}*" if inner else ""
+
+    if tag_name == "code" and (not node.parent or node.parent.name.lower() != "pre"):
+        txt = node.get_text()
+        return f"`{txt}`" if txt else ""
+
+    if tag_name == "a":
+        href = (node.get("href") or "").strip()
+        inner = "".join(html_node_to_markdown(c) for c in node.children).strip()
+        if not inner:
+            return ""
+        if href and not href.startswith("#"):
+            return f"[{inner}]({href})"
+        return inner
+
+    if tag_name == "br":
+        return "\n"
+
+    if tag_name == "hr":
+        return "\n\n---\n\n"
+
+    if tag_name in ("ul", "ol"):
+        lines = []
+        idx = 1
+        for li in node.find_all("li", recursive=False):
+            li_txt = "".join(html_node_to_markdown(c) for c in li.children).strip()
+            li_txt = re.sub(r"\n{2,}", "\n  ", li_txt)
+            bullet = f"{idx}." if tag_name == "ol" else "-"
+            lines.append(f"{bullet} {li_txt}")
+            idx += 1
+        return "\n\n" + "\n".join(lines) + "\n\n" if lines else ""
+
+    if tag_name == "blockquote" or "admonition" in classes or "callout" in classes:
+        inner = "".join(html_node_to_markdown(c) for c in node.children).strip()
+        quoted = "\n".join(f"> {line}" for line in inner.splitlines())
+        return f"\n\n{quoted}\n\n" if quoted else ""
+
+    if tag_name == "table":
+        rows = []
+        for tr in node.find_all("tr"):
+            cells = [
+                re.sub(r"\s+", " ", "".join(html_node_to_markdown(c) for c in cell.children)).strip()
+                for cell in tr.find_all(["th", "td"])
+            ]
+            if cells:
+                rows.append(cells)
+        if not rows:
+            return ""
+        col_count = max(len(r) for r in rows)
+        norm_rows = [r + [""] * (col_count - len(r)) for r in rows]
+        md_lines = [
+            "| " + " | ".join(norm_rows[0]) + " |",
+            "| " + " | ".join("---" for _ in range(col_count)) + " |"
+        ]
+        for r in norm_rows[1:]:
+            md_lines.append("| " + " | ".join(r) + " |")
+        return "\n\n" + "\n".join(md_lines) + "\n\n"
+
+    if tag_name == "p":
+        inner = "".join(html_node_to_markdown(c) for c in node.children).strip()
+        return f"\n\n{inner}\n\n" if inner else ""
+
+    return "".join(html_node_to_markdown(c) for c in node.children)
+
+
+def normalize_markdown(md: str) -> str:
+    md = md.replace("\r\n", "\n")
+    md = re.sub(r"[ \t]+\n", "\n", md)
+    md = re.sub(r"\n{3,}", "\n\n", md)
+    return md.strip()
+
+
+# ---------------------------------------------------------------------------
+# Language Detection for Code Cards
+# ---------------------------------------------------------------------------
+def detect_code_language(tag: Optional[Tag], code_text: str) -> str:
+    if tag is not None:
+        all_classes = list(tag.get("class") or [])
+        for parent in tag.parents:
+            if isinstance(parent, Tag):
+                all_classes.extend(parent.get("class") or [])
+        joined = " ".join(all_classes).lower()
+        for lang in ("python", "matlab", "octave", "cpp", "c++", "javascript", "bash", "julia", "r"):
+            if f"language-{lang}" in joined or f"highlight-{lang}" in joined or f"sourcecode {lang}" in joined:
+                return "cpp" if lang == "c++" else lang
+
+    if re.search(r"\b(import numpy|import matplotlib|def |print\(|np\.|plt\.)", code_text):
+        return "python"
+    if re.search(r"\b(function\s+\w+\s*=|linspace\(|fprintf\(|end\b)", code_text):
+        return "matlab"
+    return "python"
+
+
+# ---------------------------------------------------------------------------
+# Notebook Content Block Extraction (HTML & .ipynb)
+# ---------------------------------------------------------------------------
+def extract_blocks_from_html(
+    html_text: str,
+    page_url: Optional[str],
+    local_dir: Optional[Path],
+    session: Optional[requests.Session],
+    img_cache: Dict[str, Optional[str]],
+    include_outputs: bool = True
+) -> Tuple[str, List[Dict[str, Any]]]:
+    soup = BeautifulSoup(html_text, "html.parser")
+
+    h1 = soup.find("h1")
+    if h1:
+        page_title = re.sub(r"[¶#]+$", "", h1.get_text(" ", strip=True)).strip()
+    elif soup.title:
+        page_title = soup.title.get_text(" ", strip=True).split("—")[0].split("|")[0].strip()
+    else:
+        page_title = "Course Reading"
+
+    main_root = (
+        soup.find("main", id="main-content")
+        or soup.find("article", class_="bd-article")
+        or soup.find("main", class_="content")
+        or soup.find("div", id="notebook-container")
+        or soup.find("main")
+        or soup.find("article")
+        or soup.body
+        or soup
     )
 
-    def __init__(
-        self,
-        page_base_url: Optional[str],
-        local_page_path: Optional[Path],
-        inline_images: bool = True
-    ) -> None:
-        super().__init__(convert_charrefs=True)
-        self.page_base_url = page_base_url
-        self.local_page_path = local_page_path
-        self.inline_images = inline_images
+    for junk in main_root.select(
+        "nav, footer, .prev-next-area, .bd-footer-article, .bd-sidebar-secondary, "
+        ".header-article-items, .cell_tag_remove-cell, .tag_remove-cell"
+    ):
+        junk.decompose()
 
-        self.blocks: List[Dict[str, Any]] = []
-        self._skip_depth = 0
-        self._skip_tag_stack: List[str] = []
+    blocks: List[Dict[str, Any]] = []
+    md_buffer: List[str] = []
+    code_counter = 1
+    img_counter = 1
+    yt_counter = 1
+    sim_counter = 1
 
-        self._in_pre = False
-        self._pre_buf: List[str] = []
-        self._code_lang = "Python"
-
-        self._heading_level: Optional[int] = None
-        self._md_buf: List[str] = []
-        self._in_li = False
-        self._in_math_script = False
-        self._math_display = False
-        self._math_buf: List[str] = []
-        self._in_output_area = False
-        self._output_depth = 0
-
-    def _has_skip_class(self, cls_str: str) -> bool:
-        tokens = cls_str.split()
-        for tok in tokens:
-            for bad in self.SKIP_CLASS_TOKENS:
-                if tok == bad or tok.startswith(bad):
-                    return True
-        return False
-
-    def _flush_md(self) -> None:
-        raw = "".join(self._md_buf)
-        self._md_buf = []
-        # Clean Pilcrow anchor symbols (¶) generated by Sphinx/Jupyter Book
-        raw = raw.replace("¶", "")
-        lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in raw.splitlines()]
-        cleaned = "\n".join(ln for ln in lines if ln)
-        if not cleaned:
+    def flush_md_buffer() -> None:
+        nonlocal md_buffer
+        combined = normalize_markdown("\n\n".join(md_buffer))
+        md_buffer = []
+        if not combined:
             return
-        if self._heading_level is not None:
-            self.blocks.append({
-                "type": "heading",
-                "level": self._heading_level,
-                "text": cleaned
+        chunks = re.split(r"(?=\n##\s+)", combined)
+        for chunk in chunks:
+            chunk = chunk.strip()
+            if not chunk:
+                continue
+            first_line = re.sub(r"^[#*>`\s]+", "", chunk.splitlines()[0]).strip()
+            title = (first_line[:46] + "...") if len(first_line) > 49 else (first_line or "Reading Notes")
+            blocks.append({
+                "kind": "markdown",
+                "title": title,
+                "content": chunk
             })
-        else:
-            self.blocks.append({
-                "type": "markdown",
-                "text": cleaned
-            })
 
-    def _detect_lang_from_class(self, cls_str: str) -> Optional[str]:
-        c = cls_str.lower()
-        if "matlab" in c or "octave" in c:
-            return "MATLAB"
-        if "cpp" in c or "c++" in c or "language-c" in c:
-            return "C++"
-        if "python" in c or "ipython" in c:
-            return "Python"
-        return None
+    def walk_element(el: Tag) -> None:
+        nonlocal code_counter, img_counter, yt_counter, sim_counter
+        classes = set(el.get("class") or [])
+        tag_name = el.name.lower()
 
-    def _check_special_code_embed(self, code_str: str) -> Optional[Dict[str, str]]:
-        """
-        Matches Reveal.js migrator behavior:
-          - YouTubeVideo('VIDEO_ID', ...) -> https://www.youtube.com/embed/VIDEO_ID
-          - %%html / HTML(...) with <iframe src="..."> -> direct iframe card
-        """
-        yt_match = re.search(
-            r"""YouTubeVideo\s*\(\s*(?:id\s*=\s*)?['"]([A-Za-z0-9_-]{6,})['"]""",
-            code_str
-        )
-        if yt_match:
-            vid_id = yt_match.group(1)
-            start_m = re.search(r"""start\s*=\s*(\d+)""", code_str)
-            start_q = f"?start={start_m.group(1)}" if start_m else ""
-            return {
-                "title": f"YouTube Video ({vid_id})",
-                "url": f"https://www.youtube.com/embed/{vid_id}{start_q}"
-            }
+        if tag_name in ("script", "style", "nav", "footer", "header"):
+            return
 
-        if re.match(r"^%%html\b", code_str.strip(), flags=re.IGNORECASE) or "HTML(" in code_str or "<iframe" in code_str.lower():
-            iframe_m = re.search(
-                r"""<iframe[^>]+src\s*=\s*['"]([^'"]+)['"]""",
-                code_str,
-                flags=re.IGNORECASE
+        if "cell_tag_remove-input" in classes or "tag_remove-input" in classes:
+            if "cell_input" in classes or "input" in classes:
+                return
+        if not include_outputs and (
+            "cell_output" in classes or "output_wrapper" in classes or "output" in classes
+        ):
+            return
+
+        # 1. Embedded <iframe> -> YouTube video card OR Simulation iframe card
+        if tag_name == "iframe":
+            iframe_blk = classify_iframe_element(
+                iframe_tag=el,
+                page_url=page_url,
+                default_sim_idx=sim_counter,
+                default_yt_idx=yt_counter
             )
-            if iframe_m:
-                raw_u = iframe_m.group(1).strip()
-                resolved_u = resolve_asset_src(raw_u, self.page_base_url, self.local_page_path, inline_images=False) or raw_u
-                title_m = re.search(r"""<iframe[^>]+title\s*=\s*['"]([^'"]+)['"]""", code_str, flags=re.IGNORECASE)
-                title = title_m.group(1).strip() if title_m else (
-                    "YouTube Video" if ("youtube.com" in resolved_u or "youtu.be" in resolved_u) else "Interactive Web Embed"
-                )
-                return {"title": title, "url": resolved_u}
-
-        return None
-
-    def handle_starttag(self, tag: str, attrs: List[Tuple[str, Optional[str]]]) -> None:
-        t = tag.lower()
-        attr_map = {k.lower(): (v or "") for k, v in attrs}
-        cls = attr_map.get("class", "")
-
-        # MathJax v2/v3 embedded <script type="math/tex"> tags
-        if t == "script" and "math/tex" in attr_map.get("type", "").lower():
-            self._in_math_script = True
-            self._math_display = "mode=display" in attr_map.get("type", "").lower()
-            self._math_buf = []
+            if iframe_blk:
+                flush_md_buffer()
+                blocks.append(iframe_blk)
+                if iframe_blk["kind"] == "youtube":
+                    yt_counter += 1
+                else:
+                    sim_counter += 1
             return
 
-        if self._skip_depth > 0:
-            self._skip_depth += 1
+        # 2. Code block detection (Jupyter cell_input, div.highlight, or <pre>)
+        is_code_wrapper = (
+            tag_name == "pre"
+            or "highlight" in classes
+            or "sourceCode" in classes
+            or "input_area" in classes
+        )
+        if is_code_wrapper:
+            is_output_box = any(
+                "cell_output" in (p.get("class") or []) or "output" in (p.get("class") or [])
+                for p in el.parents
+                if isinstance(p, Tag)
+            )
+            code_el = el.find("code") or el
+            raw_code = code_el.get_text().strip("\n")
+            if raw_code.strip():
+                flush_md_buffer()
+                if is_output_box:
+                    blocks.append({
+                        "kind": "code",
+                        "title": f"Output {code_counter}",
+                        "language": "text",
+                        "content": raw_code
+                    })
+                else:
+                    lang = detect_code_language(code_el, raw_code)
+                    blocks.append({
+                        "kind": "code",
+                        "title": f"Code Cell {code_counter} ({lang})",
+                        "language": lang,
+                        "content": raw_code
+                    })
+                code_counter += 1
             return
 
-        if t in self.SKIP_TAGS or self._has_skip_class(cls):
-            self._skip_depth = 1
-            return
-
-        # Track Jupyter output wrappers so plot PNGs attach to preceding code blocks
-        if any(tok in cls for tok in ("output_area", "jp-OutputArea", "cell_output", "output_png")):
-            self._in_output_area = True
-            self._output_depth += 1
-        elif self._in_output_area:
-            self._output_depth += 1
-
-        lang_hint = self._detect_lang_from_class(cls)
-        if lang_hint:
-            self._code_lang = lang_hint
-
-        if t == "pre":
-            self._flush_md()
-            self._in_pre = True
-            self._pre_buf = []
-            return
-
-        if self._in_pre:
-            return
-
-        if t in ("h1", "h2", "h3", "h4"):
-            self._flush_md()
-            self._heading_level = min(3, int(t[1]))
-        elif t in ("p", "div", "section", "tr", "blockquote"):
-            self._flush_md()
-            if t == "blockquote":
-                self._md_buf.append("> ")
-        elif t == "br":
-            self._md_buf.append("\n")
-        elif t == "li":
-            self._flush_md()
-            self._in_li = True
-            self._md_buf.append("- ")
-        elif t in ("strong", "b"):
-            self._md_buf.append("**")
-        elif t in ("em", "i"):
-            self._md_buf.append("*")
-        elif t == "code":
-            self._md_buf.append("`")
-        elif t == "iframe":
-            self._flush_md()
-            raw_src = attr_map.get("src", "").strip()
-            if raw_src:
-                resolved_url = resolve_asset_src(raw_src, self.page_base_url, self.local_page_path, inline_images=False) or raw_src
-                title = attr_map.get("title", "").strip() or (
-                    "YouTube Video" if ("youtube.com" in resolved_url or "youtu.be" in resolved_url) else "Interactive Web Embed"
-                )
-                self.blocks.append({
-                    "type": "iframe",
-                    "url": resolved_url,
-                    "title": title
+        # 3. Image / Figure detection
+        if tag_name == "img":
+            src = el.get("src") or el.get("data-src") or ""
+            data_url = fetch_image_as_data_url(src, page_url, local_dir, session, img_cache)
+            if data_url:
+                flush_md_buffer()
+                alt = (el.get("alt") or "").strip()
+                fig_title = alt[:50] if alt and alt.lower() != "image" else f"Figure {img_counter}"
+                blocks.append({
+                    "kind": "image",
+                    "title": fig_title,
+                    "src": data_url
                 })
-        elif t == "img":
-            self._flush_md()
-            raw_src = attr_map.get("src", "").strip()
-            alt = attr_map.get("alt", "").strip() or "Figure"
-            # Skip tiny UI/MathJax icons
-            if raw_src and not raw_src.endswith(".svg") or "figures" in raw_src or "_images" in raw_src:
-                resolved_img = resolve_asset_src(raw_src, self.page_base_url, self.local_page_path, inline_images=self.inline_images)
-                if resolved_img:
-                    self.blocks.append({
-                        "type": "image",
-                        "src": resolved_img,
-                        "alt": alt,
-                        "is_output": self._in_output_area
-                    })
-
-    def handle_endtag(self, tag: str) -> None:
-        t = tag.lower()
-
-        if t == "script" and self._in_math_script:
-            self._in_math_script = False
-            tex = "".join(self._math_buf).strip()
-            if tex:
-                if self._math_display:
-                    self._md_buf.append(f"\n$${tex}$$\n")
-                else:
-                    self._md_buf.append(f"${tex}$")
+                img_counter += 1
             return
 
-        if self._skip_depth > 0:
-            self._skip_depth -= 1
+        # 4. Leaf rich-text elements
+        is_leaf_prose = (
+            tag_name in ("p", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "table", "blockquote")
+            or "katex-display" in classes
+            or "MathJax_Display" in classes
+            or "arithmatex" in classes
+        )
+        if is_leaf_prose:
+            for nested_iframe in el.find_all("iframe"):
+                walk_element(nested_iframe)
+                nested_iframe.decompose()
+            for nested_img in el.find_all("img"):
+                walk_element(nested_img)
+                nested_img.decompose()
+
+            md_piece = html_node_to_markdown(el).strip()
+            if md_piece:
+                md_buffer.append(md_piece)
             return
 
-        if self._in_output_area:
-            self._output_depth -= 1
-            if self._output_depth <= 0:
-                self._in_output_area = False
-                self._output_depth = 0
+        for child in el.children:
+            if isinstance(child, Tag):
+                walk_element(child)
+            elif isinstance(child, NavigableString):
+                txt = str(child).strip()
+                if txt:
+                    md_buffer.append(txt)
 
-        if t == "pre" and self._in_pre:
-            self._in_pre = False
-            code_txt = "".join(self._pre_buf).strip("\n")
-            self._pre_buf = []
-            if code_txt.strip():
-                special_embed = self._check_special_code_embed(code_txt)
-                if special_embed:
-                    self.blocks.append({
-                        "type": "iframe",
-                        "url": special_embed["url"],
-                        "title": special_embed["title"]
-                    })
-                elif not self._in_output_area:
-                    self.blocks.append({
-                        "type": "code",
-                        "code": code_txt,
-                        "language": self._code_lang
-                    })
-                else:
-                    # Text stdout from code cell -> lightweight markdown block
-                    self.blocks.append({
-                        "type": "markdown",
-                        "text": f"```\n{code_txt}\n```"
-                    })
-            return
+    walk_element(main_root)
+    flush_md_buffer()
+    return page_title, blocks
 
-        if self._in_pre:
-            return
 
-        if t in ("h1", "h2", "h3", "h4"):
-            self._flush_md()
-            self._heading_level = None
-        elif t in ("p", "div", "section", "li", "tr", "blockquote"):
-            self._flush_md()
-            if t == "li":
-                self._in_li = False
-        elif t in ("strong", "b"):
-            self._md_buf.append("**")
-        elif t in ("em", "i"):
-            self._md_buf.append("*")
-        elif t == "code":
-            self._md_buf.append("`")
-        elif t in ("td", "th"):
-            self._md_buf.append(" | ")
+def extract_blocks_from_ipynb(
+    ipynb_path: Path,
+    img_cache: Dict[str, Optional[str]],
+    include_outputs: bool = True
+) -> Tuple[str, List[Dict[str, Any]]]:
+    nb = json.loads(ipynb_path.read_text(encoding="utf-8"))
+    cells = nb.get("cells", [])
+    kernel_lang = (
+        nb.get("metadata", {}).get("kernelspec", {}).get("language")
+        or nb.get("metadata", {}).get("language_info", {}).get("name")
+        or "python"
+    )
 
-    def handle_data(self, data: str) -> None:
-        if self._in_math_script:
-            self._math_buf.append(data)
-            return
-        if self._skip_depth > 0:
-            return
-        if self._in_pre:
-            self._pre_buf.append(data)
-            return
-        self._md_buf.append(data)
+    page_title = ipynb_path.stem.replace("_", " ").strip()
+    blocks: List[Dict[str, Any]] = []
+    code_counter = 1
+    img_counter = 1
+    yt_counter = 1
+    sim_counter = 1
 
-    def close(self) -> None:
-        super().close()
-        self._flush_md()
+    for idx, cell in enumerate(cells):
+        ctype = cell.get("cell_type")
+        src_lines = cell.get("source", [])
+        source = "".join(src_lines) if isinstance(src_lines, list) else str(src_lines)
+        source = source.strip()
+
+        if ctype == "markdown" and source:
+            if idx == 0:
+                m_h1 = re.match(r"^#\s+(.+)$", source, flags=re.MULTILINE)
+                if m_h1:
+                    page_title = m_h1.group(1).strip()
+
+            if "<iframe" in source.lower():
+                frag = BeautifulSoup(source, "html.parser")
+                for ifr in frag.find_all("iframe"):
+                    ifr_blk = classify_iframe_element(ifr, None, sim_counter, yt_counter)
+                    if ifr_blk:
+                        blocks.append(ifr_blk)
+                        if ifr_blk["kind"] == "youtube":
+                            yt_counter += 1
+                        else:
+                            sim_counter += 1
+                    ifr.decompose()
+                remaining_md = str(frag).strip()
+                if not remaining_md:
+                    continue
+                source = remaining_md
+
+            first_line = re.sub(r"^[#*>`\s]+", "", source.splitlines()[0]).strip()
+            title = (first_line[:46] + "...") if len(first_line) > 49 else (first_line or "Notes")
+            blocks.append({
+                "kind": "markdown",
+                "title": title,
+                "content": source
+            })
+
+        elif ctype == "code" and source:
+            blocks.append({
+                "kind": "code",
+                "title": f"Code Cell {code_counter} ({kernel_lang})",
+                "language": kernel_lang,
+                "content": source
+            })
+            code_counter += 1
+
+            if include_outputs:
+                for out in cell.get("outputs", []):
+                    data = out.get("data", {})
+                    if "text/html" in data:
+                        html_out = "".join(data["text/html"])
+                        if "<iframe" in html_out.lower():
+                            frag = BeautifulSoup(html_out, "html.parser")
+                            for ifr in frag.find_all("iframe"):
+                                ifr_blk = classify_iframe_element(ifr, None, sim_counter, yt_counter)
+                                if ifr_blk:
+                                    blocks.append(ifr_blk)
+                                    if ifr_blk["kind"] == "youtube":
+                                        yt_counter += 1
+                                    else:
+                                        sim_counter += 1
+                            continue
+
+                    if "image/png" in data:
+                        b64 = "".join(data["image/png"]).strip()
+                        blocks.append({
+                            "kind": "image",
+                            "title": f"Figure {img_counter}",
+                            "src": f"data:image/png;base64,{b64}"
+                        })
+                        img_counter += 1
+                    elif "image/jpeg" in data:
+                        b64 = "".join(data["image/jpeg"]).strip()
+                        blocks.append({
+                            "kind": "image",
+                            "title": f"Figure {img_counter}",
+                            "src": f"data:image/jpeg;base64,{b64}"
+                        })
+                        img_counter += 1
+                    elif "text/plain" in data:
+                        txt_out = "".join(data["text/plain"]).strip()
+                        if txt_out and not txt_out.startswith("<IPython.lib.display.IFrame"):
+                            blocks.append({
+                                "kind": "code",
+                                "title": f"Output {code_counter - 1}",
+                                "language": "text",
+                                "content": txt_out
+                            })
+                    elif "text" in out:
+                        txt_out = "".join(out["text"]).strip()
+                        if txt_out:
+                            blocks.append({
+                                "kind": "code",
+                                "title": f"Output {code_counter - 1}",
+                                "language": "text",
+                                "content": txt_out
+                            })
+
+    return page_title, blocks
 
 
 # ---------------------------------------------------------------------------
-# Blocks -> Paginated 16:9 or A4 EngNotes Slides
+# Readable Slide Layout Engine (Paginates Cards Cleanly Across EngNotes Slides)
 # ---------------------------------------------------------------------------
-def blocks_to_engnotes_slides(
+def estimate_card_height(block: Dict[str, Any], card_w: int) -> int:
+    kind = block["kind"]
+    if kind == "image":
+        return 340
+    if kind == "youtube":
+        return max(300, min(460, int(round(card_w * 9.0 / 16.0))))
+    if kind == "iframe":
+        return int(block.get("preferredHeight", 460))
+
+    content = block.get("content", "")
+    chars_per_line = max(45, int(card_w / 8.5))
+    visual_lines = 0
+    for raw_line in content.splitlines() or [""]:
+        visual_lines += max(1, (len(raw_line) + chars_per_line - 1) // chars_per_line)
+
+    if kind == "code":
+        return max(110, min(560, 56 + visual_lines * 20))
+    return max(100, min(560, 54 + visual_lines * 22))
+
+
+def paginate_blocks_into_slides(
     blocks: List[Dict[str, Any]],
     page_id: str,
-    fmt: str = "16:9"
+    fmt: str = "a4"
 ) -> List[Dict[str, Any]]:
-    """
-    Converts parsed Jupyter HTML blocks into paginated EngNotes slides:
-      - Merges consecutive markdown/heading blocks into clean Markdown cards.
-      - Attaches executed matplotlib output PNGs directly to the preceding Code Block card.
-      - Starts a new slide cleanly when an H1/H2 topic heading appears after content
-        or when vertical slide space fills up.
-    """
     slide_w, slide_h = PAGE_DIMS["a4" if fmt == "a4" else "16:9"]
-    margin_x = 56
-    usable_w = slide_w - margin_x * 2
-    max_y = slide_h - 46
+    margin_x = 36
+    margin_top = 32
+    margin_bottom = 32
+    gap_y = 18
+    card_w = slide_w - 2 * margin_x
+    usable_h = slide_h - margin_top - margin_bottom
 
-    # 1. Normalize stream: attach output images to preceding code blocks & merge adjacent markdown
-    items: List[Dict[str, Any]] = []
-    md_acc: List[str] = []
-
-    def flush_md_acc() -> None:
-        nonlocal md_acc
-        if md_acc:
-            items.append({"type": "markdown", "content": "\n\n".join(md_acc)})
-            md_acc = []
-
-    for blk in blocks:
-        btype = blk.get("type")
-        if btype == "heading":
-            lvl = blk.get("level", 2)
-            # Trigger slide break on major section headings (H1 or H2) if slide already has content
-            if lvl <= 2 and (md_acc or items):
-                flush_md_acc()
-                items.append({"type": "slide_break"})
-            prefix = "#" * min(3, max(1, lvl))
-            md_acc.append(f"{prefix} {blk.get('text', '')}")
-        elif btype == "markdown":
-            md_acc.append(blk.get("text", ""))
-        elif btype == "code":
-            flush_md_acc()
-            items.append({
-                "type": "code",
-                "code": blk["code"],
-                "language": blk.get("language", "Python"),
-                "outputImage": None
-            })
-        elif btype == "image":
-            flush_md_acc()
-            if blk.get("is_output") and items and items[-1]["type"] == "code" and not items[-1].get("outputImage"):
-                items[-1]["outputImage"] = blk["src"]
-            else:
-                items.append({
-                    "type": "image",
-                    "src": blk["src"],
-                    "alt": blk.get("alt", "Figure")
-                })
-        elif btype == "iframe":
-            flush_md_acc()
-            items.append({
-                "type": "iframe",
-                "url": blk["url"],
-                "title": blk.get("title", "Interactive Web Embed")
-            })
-
-    flush_md_acc()
-
-    # 2. Lay out items across paginated slides
     slides: List[Dict[str, Any]] = []
     curr_cards: List[Dict[str, Any]] = []
-    curr_y = 52
-    slide_num = 1
+    curr_y = margin_top
 
     def commit_slide() -> None:
-        nonlocal curr_cards, curr_y, slide_num
+        nonlocal curr_cards, curr_y
+        s_num = len(slides) + 1
         slides.append({
-            "id": f"{page_id}-s{slide_num}",
+            "id": f"{page_id}-s{s_num}",
             "format": fmt,
             "grid": "dots",
             "cards": curr_cards,
             "strokes": []
         })
-        slide_num += 1
         curr_cards = []
-        curr_y = 52
+        curr_y = margin_top
 
-    for idx, item in enumerate(items, start=1):
-        itype = item["type"]
-        if itype == "slide_break":
-            if curr_cards:
-                commit_slide()
-            continue
+    for idx, blk in enumerate(blocks, start=1):
+        est_h = min(usable_h, estimate_card_height(blk, card_w))
 
-        if itype == "markdown":
-            content = item["content"].strip()
-            if not content:
-                continue
-            lines = content.splitlines()
-            est_lines = sum(max(1, len(ln) // 82 + 1) for ln in lines)
-            est_h = min(max_y - 52, max(105, 44 + est_lines * 24))
+        if curr_cards and (curr_y + est_h > slide_h - margin_bottom):
+            commit_slide()
 
-            if curr_y + est_h > max_y and curr_cards:
-                commit_slide()
+        s_num = len(slides) + 1
+        kind = blk["kind"]
 
-            curr_cards.append({
-                "id": f"{page_id}-s{slide_num}-md-{idx}",
+        if kind == "markdown":
+            card: Dict[str, Any] = {
+                "id": f"{page_id}-s{s_num}-md-{idx}",
                 "type": "markdown",
-                "title": "Notes",
-                "content": content,
+                "title": blk["title"],
+                "content": blk["content"],
                 "x": margin_x,
                 "y": curr_y,
-                "w": usable_w,
+                "w": card_w,
                 "h": est_h
-            })
-            curr_y += est_h + 16
-
-        elif itype == "code":
-            code_lines = max(4, len(item["code"].splitlines()))
-            base_h = min(360, max(170, 56 + code_lines * 19))
-            if item.get("outputImage"):
-                base_h = min(max_y - 52, base_h + 190)
-
-            if curr_y + base_h > max_y and curr_cards:
-                commit_slide()
-
-            curr_cards.append({
-                "id": f"{page_id}-s{slide_num}-code-{idx}",
+            }
+        elif kind == "code":
+            card = {
+                "id": f"{page_id}-s{s_num}-code-{idx}",
                 "type": "code",
-                "title": "Code Block",
-                "language": item.get("language", "Python"),
-                "code": item["code"],
-                "outputImage": item.get("outputImage"),
+                "title": blk["title"],
+                "language": blk.get("language", "python"),
+                "content": blk["content"],
                 "x": margin_x,
                 "y": curr_y,
-                "w": usable_w,
-                "h": base_h
-            })
-            curr_y += base_h + 18
-
-        elif itype == "image":
-            img_w = min(usable_w, int(usable_w * 0.72))
-            img_h = min(max_y - 52, 340 if fmt == "16:9" else 420)
-
-            if curr_y + img_h > max_y and curr_cards:
-                commit_slide()
-
-            curr_cards.append({
-                "id": f"{page_id}-s{slide_num}-img-{idx}",
-                "type": "image",
-                "title": item.get("alt") or f"Figure {idx}",
-                "src": item["src"],
-                "x": margin_x + (usable_w - img_w) // 2,
+                "w": card_w,
+                "h": est_h
+            }
+        elif kind == "youtube":
+            card = {
+                "id": f"{page_id}-s{s_num}-yt-{idx}",
+                "type": "youtube",
+                "title": blk["title"],
+                "videoId": blk["videoId"],
+                "url": blk["url"],
+                "x": margin_x,
                 "y": curr_y,
-                "w": img_w,
-                "h": img_h
-            })
-            curr_y += img_h + 18
-
-        elif itype == "iframe":
-            if_w = min(usable_w, 1060 if fmt == "16:9" else usable_w)
-            if_h = min(max_y - 52, 500 if fmt == "16:9" else 520)
-
-            if curr_y + if_h > max_y and curr_cards:
-                commit_slide()
-
-            curr_cards.append({
-                "id": f"{page_id}-s{slide_num}-iframe-{idx}",
+                "w": card_w,
+                "h": est_h
+            }
+        elif kind == "iframe":
+            card = {
+                "id": f"{page_id}-s{s_num}-sim-{idx}",
                 "type": "iframe",
-                "title": item.get("title") or "Interactive Web Embed",
-                "url": item["url"],
-                "virtualWidth": 1280,
-                "interactive": True,
-                "x": margin_x + (usable_w - if_w) // 2,
+                "title": blk["title"],
+                "url": blk["url"],
+                "virtualWidth": blk.get("virtualWidth", 1280),
+                "x": margin_x,
                 "y": curr_y,
-                "w": if_w,
-                "h": if_h
-            })
-            curr_y += if_h + 18
+                "w": card_w,
+                "h": est_h
+            }
+            if blk.get("presetId"):
+                card["presetId"] = blk["presetId"]
+        else:  # image
+            card = {
+                "id": f"{page_id}-s{s_num}-img-{idx}",
+                "type": "image",
+                "title": blk["title"],
+                "src": blk["src"],
+                "x": margin_x,
+                "y": curr_y,
+                "w": card_w,
+                "h": est_h
+            }
+
+        curr_cards.append(card)
+        curr_y += est_h + gap_y
 
     if curr_cards or not slides:
         commit_slide()
@@ -690,216 +934,365 @@ def blocks_to_engnotes_slides(
 
 
 # ---------------------------------------------------------------------------
-# Course Crawler & Section Organizer
+# Course Site Crawler (Collects All Pages into One Section)
 # ---------------------------------------------------------------------------
-def infer_week_and_clean_title(raw_title: str, slug: str) -> Tuple[Optional[int], str]:
-    combined = f"{raw_title} {slug}"
-    m = re.search(r"week[\s_-]*0?(\d{1,2})", combined, flags=re.IGNORECASE)
-    wk = int(m.group(1)) if m else None
-    clean = unescape(raw_title or slug).replace("_", " ").strip()
-    clean = re.sub(r"\s+—\s+.*$", "", clean).strip()
-    return wk, clean or slug
+def is_page_candidate(title: str, url_or_path: str, filter_mode: str) -> bool:
+    if filter_mode == "all":
+        return True
+    haystack = f"{title} {url_or_path}".lower()
+    return bool(re.search(r"\breading(s)?\b|[_/-]reading[_/-]|[_/-]read[_/-]", haystack))
 
 
-def crawl_remote_jupyter_site(
+def discover_site_pages(
     root_url: str,
-    max_pages: int = 80,
-    inline_images: bool = True,
-    fmt: str = "16:9"
-) -> Tuple[str, List[Dict[str, Any]]]:
-    if not root_url.endswith("/") and not root_url.endswith(".html"):
-        root_url += "/"
+    session: requests.Session,
+    filter_mode: str = "all",
+    target_section: str = "Readings"
+) -> List[Dict[str, str]]:
+    """
+    Fetches the root course page and extracts all internal content pages in
+    navigation order, assigning every page to `target_section` (default: "Readings").
+    """
+    print(f"[CRAWL] Fetching course index: {root_url}", flush=True)
+    resp = session.get(root_url, timeout=25)
+    resp.raise_for_status()
 
+    soup = BeautifulSoup(resp.text, "html.parser")
     parsed_root = urlparse(root_url)
-    root_prefix = f"{parsed_root.scheme}://{parsed_root.netloc}{parsed_root.path.rsplit('/', 1)[0]}/"
+    root_prefix = parsed_root.path.rstrip("/")
 
-    fetched_root = fetch_url_bytes(root_url)
-    if not fetched_root:
-        raise RuntimeError(f"Failed to fetch course root URL: {root_url}")
-
-    root_html = fetched_root[0].decode("utf-8", errors="replace")
-    nav_parser = NavLinkExtractor()
-    nav_parser.feed(root_html)
-    nav_parser.close()
-
-    course_title = nav_parser._page_title or parsed_root.path.strip("/").replace("_", " ") or "Jupyter HTML Course"
-
-    # Collect ordered unique internal HTML pages
     discovered: List[Dict[str, str]] = []
     seen_urls: Set[str] = set()
 
-    def maybe_add_link(href: str, title: str, section: str) -> None:
-        full_url, _ = urldefrag(urljoin(root_url, href))
-        if not full_url.startswith(root_prefix):
-            return
-        if full_url in seen_urls:
-            return
-        if any(full_url.lower().endswith(ext) for ext in (".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip", ".ipynb", ".py", ".css", ".js")):
-            return
-        if "genindex" in full_url or "search.html" in full_url or "_static" in full_url or "_sources" in full_url:
-            return
-        seen_urls.add(full_url)
-        discovered.append({"url": full_url, "title": title, "section": section})
-
-    maybe_add_link(root_url, "Course Overview", "Course Info & Syllabus")
-    for item in nav_parser.links:
-        maybe_add_link(item["href"], item["title"], item["section"])
-
-    discovered = discovered[:max_pages]
-    print(f"Discovered {len(discovered)} course pages at {root_url}")
-
-    pages_by_section: Dict[str, List[Dict[str, Any]]] = {}
-    now_ms = int(time.time() * 1000)
-
-    for idx, entry in enumerate(discovered, start=1):
-        page_url = entry["url"]
-        res = fetch_url_bytes(page_url)
-        if not res:
-            continue
-        html_text = res[0].decode("utf-8", errors="replace")
-
-        parser = JupyterHtmlBlockParser(page_base_url=page_url, local_page_path=None, inline_images=inline_images)
-        parser.feed(html_text)
-        parser.close()
-
-        slug = Path(urlparse(page_url).path).stem or f"page-{idx}"
-        wk, clean_title = infer_week_and_clean_title(entry["title"], slug)
-        sec_label = f"Week {wk}" if wk is not None else (entry["section"] or "Course Modules")
-
-        pg_id = f"pg-jb-{idx}"
-        slides = blocks_to_engnotes_slides(parser.blocks, page_id=pg_id, fmt=fmt)
-
-        pages_by_section.setdefault(sec_label, []).append({
-            "id": pg_id,
-            "title": clean_title,
-            "published": True,
-            "format": fmt,
-            "updatedAt": now_ms,
-            "slides": slides
-        })
-        print(f"  [OK] ({idx}/{len(discovered)}) {sec_label} / {clean_title} -> {len(slides)} slides")
-
-    sections: List[Dict[str, Any]] = []
-    for s_idx, (sec_title, pg_list) in enumerate(pages_by_section.items(), start=1):
-        sec_id = f"sec-jb-{s_idx}"
-        sections.append({
-            "id": sec_id,
-            "title": sec_title,
-            "color": SECTION_COLORS[(s_idx - 1) % len(SECTION_COLORS)],
-            "expanded": (s_idx <= 2),
-            "subsections": [
-                {
-                    "id": f"{sec_id}-sub-1",
-                    "title": "Course Materials",
-                    "expanded": True,
-                    "pages": pg_list
-                }
-            ]
-        })
-
-    return course_title, sections
-
-
-def convert_local_html_dir(
-    local_dir: Path,
-    inline_images: bool = True,
-    fmt: str = "16:9"
-) -> Tuple[str, List[Dict[str, Any]]]:
-    html_files = sorted(
-        p for p in local_dir.rglob("*.html")
-        if not any(part.startswith(("_static", "_sources", ".ipynb_checkpoints")) for part in p.parts)
-        and p.name not in ("search.html", "genindex.html")
+    nav_containers = soup.select(
+        "nav.bd-links, nav.bd-docs-nav, #quarto-sidebar, .sidebar-menu-container, nav, main"
     )
-    if not html_files:
-        raise FileNotFoundError(f"No HTML files found under {local_dir}")
+    if not nav_containers:
+        nav_containers = [soup]
 
-    pages_by_section: Dict[str, List[Dict[str, Any]]] = {}
-    now_ms = int(time.time() * 1000)
+    for container in nav_containers:
+        for el in container.find_all("a", recursive=True):
+            href = (el.get("href") or "").strip()
+            if not href or href.startswith(("#", "mailto:", "javascript:")):
+                continue
 
-    for idx, html_path in enumerate(html_files, start=1):
-        html_text = html_path.read_text(encoding="utf-8", errors="replace")
-        parser = JupyterHtmlBlockParser(page_base_url=None, local_page_path=html_path, inline_images=inline_images)
-        parser.feed(html_text)
-        parser.close()
+            abs_url, _ = urldefrag(urljoin(root_url, href))
+            p_url = urlparse(abs_url)
 
-        wk, clean_title = infer_week_and_clean_title(html_path.stem, html_path.stem)
-        sec_label = f"Week {wk}" if wk is not None else (html_path.parent.name if html_path.parent != local_dir else "Course Modules")
-        pg_id = f"pg-loc-{idx}"
-        slides = blocks_to_engnotes_slides(parser.blocks, page_id=pg_id, fmt=fmt)
+            if p_url.netloc != parsed_root.netloc:
+                continue
+            if root_prefix and not p_url.path.startswith(root_prefix):
+                continue
+            if abs_url.rstrip("/") in (root_url.rstrip("/"), f"{root_url.rstrip('/')}/index.html"):
+                continue
+            if any(
+                abs_url.lower().endswith(ext)
+                for ext in (".pdf", ".zip", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ipynb", ".py", ".css", ".js")
+            ):
+                continue
+            if any(skip in p_url.path.lower() for skip in ("/genindex", "/search", "/_static/", "/_sources/")):
+                continue
+            if abs_url in seen_urls:
+                continue
 
-        pages_by_section.setdefault(sec_label, []).append({
+            link_text = re.sub(r"\s+", " ", el.get_text(" ", strip=True)).strip()
+            if not link_text:
+                link_text = Path(p_url.path).stem.replace("_", " ")
+
+            if is_page_candidate(link_text, abs_url, filter_mode):
+                seen_urls.add(abs_url)
+                discovered.append({
+                    "url": abs_url,
+                    "title": link_text,
+                    "section": target_section
+                })
+
+    return discovered
+
+
+# ---------------------------------------------------------------------------
+# Manifest Section / Subsection / Page Insertion
+# ---------------------------------------------------------------------------
+def get_or_create_section(manifest: Dict[str, Any], sec_title: str) -> Dict[str, Any]:
+    sections: List[Dict[str, Any]] = manifest.setdefault("sections", [])
+    for sec in sections:
+        if (sec.get("title") or "").strip().lower() == sec_title.strip().lower():
+            return sec
+
+    base_id = f"sec-{slugify(sec_title)}"
+    existing_ids = {s.get("id") for s in sections}
+    sec_id = base_id
+    n = 2
+    while sec_id in existing_ids:
+        sec_id = f"{base_id}-{n}"
+        n += 1
+
+    new_sec = {
+        "id": sec_id,
+        "title": sec_title,
+        "color": SECTION_COLORS[len(sections) % len(SECTION_COLORS)],
+        "expanded": True,
+        "subsections": [
+            {
+                "id": f"{sec_id}-sub-pages",
+                "title": sec_title,
+                "expanded": True,
+                "pages": []
+            }
+        ]
+    }
+    sections.append(new_sec)
+    return new_sec
+
+
+def get_target_subsection(section: Dict[str, Any], sub_title: str) -> Dict[str, Any]:
+    subs = section.setdefault("subsections", [])
+    if subs:
+        return subs[0]
+    new_sub = {
+        "id": f"{section.get('id', 'sec')}-sub-pages",
+        "title": sub_title,
+        "expanded": True,
+        "pages": []
+    }
+    subs.append(new_sub)
+    return new_sub
+
+
+# ---------------------------------------------------------------------------
+# Main Migration Runner
+# ---------------------------------------------------------------------------
+def run_migration(args: argparse.Namespace) -> None:
+    out_path = Path(args.out).resolve()
+    target_section_name = args.section.strip() or "Readings"
+
+    manifest, converted_sources, converted_titles = load_or_init_manifest(
+        out_path=out_path,
+        course_id=args.course_id,
+        course_title=args.course_title
+    )
+
+    session = requests.Session()
+    session.headers.update({"User-Agent": "EngNotes-Jupyter-Migrator/1.2"})
+    img_cache: Dict[str, Optional[str]] = {}
+
+    items_to_process: List[Dict[str, Any]] = []
+
+    if args.url:
+        discovered = discover_site_pages(
+            args.url,
+            session,
+            filter_mode=args.filter,
+            target_section=target_section_name
+        )
+        if not discovered:
+            print(f"[WARN] No pages matched filter='{args.filter}' on {args.url}.", flush=True)
+            return
+        for d in discovered:
+            items_to_process.append({
+                "mode": "url",
+                "source": d["url"],
+                "title_hint": d["title"],
+                "section": target_section_name
+            })
+    else:
+        in_dir = Path(args.input_dir).resolve()
+        if not in_dir.is_dir():
+            raise NotADirectoryError(f"Input directory not found: {in_dir}")
+        candidates = sorted(
+            [
+                p for p in in_dir.rglob("*")
+                if p.is_file()
+                and p.suffix.lower() in (".ipynb", ".html")
+                and ".ipynb_checkpoints" not in p.parts
+                and not p.name.startswith(".")
+                and p.name.lower() != "index.html"
+            ],
+            key=lambda p: natural_sort_key(p.relative_to(in_dir).as_posix())
+        )
+        for p in candidates:
+            rel = p.relative_to(in_dir).as_posix()
+            title_hint = p.stem.replace("_", " ").strip()
+            if is_page_candidate(title_hint, rel, args.filter):
+                items_to_process.append({
+                    "mode": "file",
+                    "path": p,
+                    "source": rel,
+                    "title_hint": title_hint,
+                    "section": target_section_name
+                })
+
+    total = len(items_to_process)
+    converted_now = 0
+    skipped_now = 0
+    session_written_bytes = 0
+
+    print(
+        f"\n[START] Queued {total} page(s) -> Single Section: '{target_section_name}'\n"
+        f"        Output JSON: {out_path} | Slide format: {args.format} | Filter: {args.filter}\n",
+        flush=True
+    )
+
+    for idx, item in enumerate(items_to_process, start=1):
+        if STOP_REQUESTED:
+            print("[STOP] Halting cleanly before next page as requested.", flush=True)
+            break
+
+        source_id = item["source"]
+        title_hint = item["title_hint"]
+        sec_title = item["section"]
+
+        already_done = (
+            source_id.lower() in converted_sources
+            or title_hint.lower() in converted_titles
+        )
+        if already_done and not args.force:
+            skipped_now += 1
+            print(f"[{idx}/{total}] [SKIP] Already in JSON: {title_hint} ({source_id})", flush=True)
+            continue
+
+        print(f"[{idx}/{total}] [WORK] Fetching & converting: {title_hint} -> Section '{sec_title}'", flush=True)
+        t0 = time.perf_counter()
+        prev_json_bytes = out_path.stat().st_size if out_path.is_file() else 0
+
+        try:
+            if item["mode"] == "url":
+                print(f"  -> [OPEN]  GET {source_id}", flush=True)
+                resp = session.get(source_id, timeout=25)
+                resp.raise_for_status()
+                parsed_title, blocks = extract_blocks_from_html(
+                    html_text=resp.text,
+                    page_url=source_id,
+                    local_dir=None,
+                    session=session,
+                    img_cache=img_cache,
+                    include_outputs=not args.no_outputs
+                )
+            else:
+                f_path: Path = item["path"]
+                print(f"  -> [OPEN]  Reading local file: {source_id}", flush=True)
+                if f_path.suffix.lower() == ".ipynb":
+                    parsed_title, blocks = extract_blocks_from_ipynb(
+                        ipynb_path=f_path,
+                        img_cache=img_cache,
+                        include_outputs=not args.no_outputs
+                    )
+                else:
+                    parsed_title, blocks = extract_blocks_from_html(
+                        html_text=f_path.read_text(encoding="utf-8"),
+                        page_url=None,
+                        local_dir=f_path.parent,
+                        session=session,
+                        img_cache=img_cache,
+                        include_outputs=not args.no_outputs
+                    )
+        except Exception as exc:
+            print(f"  !! [ERROR] Failed processing {source_id}: {exc}\n", flush=True)
+            continue
+
+        final_title = parsed_title if (parsed_title and parsed_title != "Course Reading") else title_hint
+        elapsed = time.perf_counter() - t0
+        print(f"  <- [CLOSE] Parsed '{final_title}' ({len(blocks)} block(s) in {elapsed:.2f}s)", flush=True)
+
+        section = get_or_create_section(manifest, sec_title)
+        subsection = get_target_subsection(section, sec_title)
+        pages_list: List[Dict[str, Any]] = subsection.setdefault("pages", [])
+
+        existing_idx = next(
+            (
+                i for i, p in enumerate(pages_list)
+                if str(p.get("sourceUrl") or p.get("sourceFile") or "").lower() == source_id.lower()
+                or (p.get("title") or "").strip().lower() == final_title.strip().lower()
+            ),
+            None
+        )
+
+        if existing_idx is not None:
+            pg_id = pages_list[existing_idx]["id"]
+        else:
+            pg_id = f"pg-read-{slugify(final_title)}-{len(pages_list) + 1}"
+
+        slides = paginate_blocks_into_slides(blocks, page_id=pg_id, fmt=args.format)
+
+        n_md = sum(1 for b in blocks if b["kind"] == "markdown")
+        n_code = sum(1 for b in blocks if b["kind"] == "code")
+        n_img = sum(1 for b in blocks if b["kind"] == "image")
+        n_yt = sum(1 for b in blocks if b["kind"] == "youtube")
+        n_sim = sum(1 for b in blocks if b["kind"] == "iframe")
+
+        page_obj: Dict[str, Any] = {
             "id": pg_id,
-            "title": clean_title,
+            "title": final_title,
             "published": True,
-            "format": fmt,
-            "updatedAt": now_ms,
+            "format": args.format,
+            "updatedAt": int(time.time() * 1000),
             "slides": slides
-        })
-        print(f"  [OK] {html_path.name} -> {sec_label} / {clean_title} ({len(slides)} slides)")
+        }
+        if item["mode"] == "url":
+            page_obj["sourceUrl"] = source_id
+        else:
+            page_obj["sourceFile"] = source_id
 
-    sections: List[Dict[str, Any]] = []
-    for s_idx, (sec_title, pg_list) in enumerate(pages_by_section.items(), start=1):
-        sec_id = f"sec-loc-{s_idx}"
-        sections.append({
-            "id": sec_id,
-            "title": sec_title,
-            "color": SECTION_COLORS[(s_idx - 1) % len(SECTION_COLORS)],
-            "expanded": (s_idx <= 2),
-            "subsections": [
-                {
-                    "id": f"{sec_id}-sub-1",
-                    "title": "Course Materials",
-                    "expanded": True,
-                    "pages": pg_list
-                }
-            ]
-        })
+        if existing_idx is not None:
+            pages_list[existing_idx] = page_obj
+        else:
+            pages_list.append(page_obj)
+            # Keep pages naturally sorted (e.g., reading_01, reading_02, ..., reading_10)
+            pages_list.sort(
+                key=lambda p: natural_sort_key(str(p.get("sourceUrl") or p.get("sourceFile") or p.get("title") or ""))
+            )
 
-    return local_dir.name.replace("_", " "), sections
+        manifest["exportedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+        payload_bytes = len(json.dumps(page_obj, ensure_ascii=False).encode("utf-8"))
+        total_json_bytes = atomic_write_json(out_path, manifest)
+        delta_bytes = max(0, total_json_bytes - prev_json_bytes)
+
+        converted_sources.add(source_id.lower())
+        converted_titles.add(final_title.strip().lower())
+        converted_now += 1
+        session_written_bytes += payload_bytes
+
+        print(
+            f"  >> [JSON SAVED & CLOSED] Wrote {format_size_kb_mb(payload_bytes)} for this page "
+            f"(file delta: +{format_size_kb_mb(delta_bytes)}) | Total JSON: {format_size_kb_mb(total_json_bytes)}\n"
+            f"     Cards: {len(slides)} slide(s) | {n_md} markdown, {n_code} code, "
+            f"{n_img} image(s), {n_yt} YouTube video(s), {n_sim} simulation iframe(s)\n",
+            flush=True
+        )
+
+    final_bytes = out_path.stat().st_size if out_path.is_file() else 0
+    print(
+        "====================================================================\n"
+        f"[SUMMARY] Converted: {converted_now} | Skipped: {skipped_now} | Total scanned: {total}\n"
+        f"          Target Section:               {target_section_name}\n"
+        f"          Session JSON payload written: {format_size_kb_mb(session_written_bytes)}\n"
+        f"          Final manifest file size:     {format_size_kb_mb(final_bytes)}\n"
+        f"          Saved and closed at:          {out_path}\n"
+        "====================================================================",
+        flush=True
+    )
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Migrate Jupyter Notebook HTML course site to EngNotes course-manifest.json")
-    parser.add_argument("--url", type=str, default="", help="Root URL of Jupyter Book / nbconvert HTML course site")
-    parser.add_argument("--local-dir", type=str, default="", help="Optional local folder containing built HTML course pages")
-    parser.add_argument("--out", type=str, default="course-manifest.json", help="Output JSON manifest path")
-    parser.add_argument("--course-id", type=str, default="ENGR-jupyter-html-import", help="EngNotes courseId")
-    parser.add_argument("--course-title", type=str, default="", help="Override course title")
-    parser.add_argument("--format", choices=["16:9", "a4"], default="16:9", help="Target EngNotes slide format")
-    parser.add_argument("--max-pages", type=int, default=80, help="Maximum pages to crawl from --url")
-    parser.add_argument("--no-inline-images", action="store_true", help="Keep remote/relative image URLs instead of embedding base64")
+    parser = argparse.ArgumentParser(
+        description="Convert Jupyter static site pages (or local .ipynb/.html files) into a single 'Readings' section in an EngNotes course-manifest.json."
+    )
+    src_group = parser.add_mutually_exclusive_group(required=True)
+    src_group.add_argument("--url", help="Root URL of the hosted Jupyter course site (e.g. https://alexanderallenbrown.github.io/ES103_SP26)")
+    src_group.add_argument("--input-dir", help="Local directory containing .ipynb or .html notebook files")
+
+    parser.add_argument("--out", default="course-manifest.json", help="Output EngNotes manifest JSON path (appends/resumes if it exists)")
+    parser.add_argument("--course-id", default="ES-103", help="Course ID used if initializing a new manifest")
+    parser.add_argument("--course-title", default="ES 103 — Course Notes", help="Course Title used if initializing a new manifest")
+    parser.add_argument("--format", choices=["a4", "16:9"], default="a4", help="Target EngNotes slide format (default: a4 for readable vertical readings)")
+    parser.add_argument("--filter", choices=["all", "readings"], default="all", help="Import 'all' pages on the site (default) or only pages matching 'reading(s)'")
+    parser.add_argument("--section", default="Readings", help="Target Section name where all imported pages are placed (default: 'Readings')")
+    parser.add_argument("--no-outputs", action="store_true", help="Exclude code cell stdout/text outputs (keeps input code & plot images)")
+    parser.add_argument("--force", action="store_true", help="Re-import and overwrite pages already present in --out")
+
     args = parser.parse_args()
-
-    if not args.url and not args.local_dir:
-        parser.error("Provide either --url (e.g. https://alexanderallenbrown.github.io/ME480_FA25_Students/) or --local-dir")
-
-    inline_imgs = not args.no_inline_images
-    if args.url:
-        detected_title, sections = crawl_remote_jupyter_site(
-            root_url=args.url.strip(),
-            max_pages=args.max_pages,
-            inline_images=inline_imgs,
-            fmt=args.format
-        )
-    else:
-        detected_title, sections = convert_local_html_dir(
-            local_dir=Path(args.local_dir).resolve(),
-            inline_images=inline_imgs,
-            fmt=args.format
-        )
-
-    manifest = {
-        "courseId": args.course_id,
-        "courseTitle": args.course_title.strip() or detected_title,
-        "exportedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "iframePresets": DEFAULT_IFRAME_PRESETS,
-        "sections": sections
-    }
-
-    out_path = Path(args.out).resolve()
-    out_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
-    size_mb = out_path.stat().st_size / (1024 * 1024)
-    print(f"\nWrote {out_path} ({size_mb:.2f} MB)")
+    run_migration(args)
 
 
 if __name__ == "__main__":
