@@ -4,8 +4,9 @@ jupyter_site_to_engnotes_migrator.py
 
 Crawls a hosted static Jupyter course website (e.g., Jupyter Book, Quarto, MyST, or
 nbconvert HTML pages like https://alexanderallenbrown.github.io/ES103_SP26) — OR a local
-folder of .ipynb / .html notebooks — and imports all pages into a single `"Readings"`
-section (or custom `--section`) in an EngNotes `course-manifest.json` bundle.
+folder of .ipynb / .html notebooks — and imports each reading as a separate multi-slide
+notebook document (`Reading_01`, `Reading_02`, ...) inside a single `"Readings"` section
+in an EngNotes `course-manifest.json` bundle.
 
 Card Mapping:
   - Text paragraphs, lists, headings, and MathJax/KaTeX equations ($...$, $$...$$) -> `markdown` cards
@@ -15,32 +16,28 @@ Card Mapping:
   - Embedded Simulation / interactive web `<iframe>` elements -> `iframe` cards
 
 Operational Features:
-  - Places all pages into one `"Readings"` section by default (sorted naturally: reading_01, reading_02, ...)
-  - Real-time unbuffered logging (`flush=True`) as each page is fetched, parsed, and saved
-  - Reports exact KB / MB written to the JSON manifest per page
-  - Atomic checkpoint save after EVERY page (safe to Ctrl+C anytime)
-  - Automatic resume: skips pages already present in `--out` unless `--force` is passed
+  - Places all reading notebooks into ONE `"Readings"` section (or `--section`)
+  - Names each notebook document `Reading_XX` from its HTML document filename/number
+  - Strips "Table of Contents" navigation/boxes inside each reading page
+  - Real-time unbuffered logging (`flush=True`) with per-reading KB / MB payload sizes
+  - Atomic checkpoint save after EVERY reading (safe to Ctrl+C anytime)
+  - Automatic resume: skips readings already present in `--out` unless `--force` is passed
 
 Usage:
-  # 1. Crawl the entire site as pages inside one "Readings" section:
+  # 1. Crawl all Reading_XX pages from the course site into one "Readings" section:
   python3 jupyter_site_to_engnotes_migrator.py \
     --url "https://alexanderallenbrown.github.io/ES103_SP26" \
     --out "./course-manifest.json" \
     --course-id "ES-103" \
-    --course-title "ES 103 — Course Readings"
+    --course-title "ES 103 — Course Notes"
 
-  # 2. Only import pages whose URL/title matches 'reading(s)':
+  # 2. Force re-import / overwrite existing entries:
   python3 jupyter_site_to_engnotes_migrator.py \
     --url "https://alexanderallenbrown.github.io/ES103_SP26" \
     --out "./course-manifest.json" \
-    --filter readings
-
-  # 3. Convert from a local checkout of .ipynb / .html files:
-  python3 jupyter_site_to_engnotes_migrator.py \
-    --input-dir "./ES103_SP26" \
-    --out "./course-manifest.json"
+    --force
 """
-
+from engnotes_shard_writer import write_sharded_manifest
 import argparse
 import base64
 import json
@@ -72,7 +69,7 @@ def _handle_sigint(signum: int, frame: Any) -> None:
     if not STOP_REQUESTED:
         STOP_REQUESTED = True
         print(
-            "\n[!] Ctrl+C detected — finishing current page & atomic JSON save cleanly before exiting...",
+            "\n[!] Ctrl+C detected — finishing current reading & atomic JSON save cleanly before exiting...",
             flush=True
         )
     else:
@@ -110,7 +107,7 @@ PAGE_DIMS = {
 
 
 # ---------------------------------------------------------------------------
-# Formatting, Natural Sorting, Atomic Save & Resume Helpers
+# Formatting, Natural Sorting, Reading Title Normalization & Atomic Save
 # ---------------------------------------------------------------------------
 def format_size_kb_mb(num_bytes: int) -> str:
     kb = num_bytes / 1024.0
@@ -126,8 +123,29 @@ def slugify(text: str) -> str:
 
 
 def natural_sort_key(text: str) -> List[Any]:
-    """Splits digits from text so reading_02 sorts before reading_10."""
     return [int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", text or "")]
+
+
+def format_reading_notebook_title(url_or_path: str, fallback_title: str = "") -> str:
+    """
+    Derives the canonical notebook title `Reading_xx` from the HTML/ipynb filename
+    (e.g., `reading_01.html` -> `Reading_01`, `reading_2.html` -> `Reading_02`).
+    Falls back to a clean title if no reading number is present in the filename.
+    """
+    parsed_path = urlparse(url_or_path).path if "://" in url_or_path else url_or_path
+    stem = Path(parsed_path).stem.strip()
+
+    m = re.search(r"reading[\s_-]*0*(\d+)", stem, flags=re.IGNORECASE)
+    if m:
+        num = int(m.group(1))
+        return f"Reading_{num:02d}"
+
+    m_fb = re.search(r"reading[\s_-]*0*(\d+)", fallback_title, flags=re.IGNORECASE)
+    if m_fb:
+        num = int(m_fb.group(1))
+        return f"Reading_{num:02d}"
+
+    return stem if stem else (fallback_title.strip() or "Reading")
 
 
 def atomic_write_json(out_path: Path, data: Dict[str, Any]) -> int:
@@ -147,11 +165,19 @@ def atomic_write_json(out_path: Path, data: Dict[str, Any]) -> int:
 def load_or_init_manifest(out_path: Path, course_id: str, course_title: str) -> Tuple[Dict[str, Any], Set[str], Set[str]]:
     converted_sources: Set[str] = set()
     converted_titles: Set[str] = set()
-
     if out_path.is_file():
         print(f"[RESUME] Found existing manifest at: {out_path}", flush=True)
         try:
             manifest = json.loads(out_path.read_text(encoding="utf-8"))
+            if manifest.get("sharded"):
+                for sec in manifest.get("sections", []):
+                    shard_file = out_path.parent / sec.get("shardPath", f"sections/{sec['id']}.json")
+                    if shard_file.is_file():
+                        shard_data = json.loads(shard_file.read_text(encoding="utf-8"))
+                        for sub in sec.get("subsections", []):
+                            for pg in sub.get("pages", []):
+                                if pg["id"] in shard_data.get("pages", {}):
+                                    pg["slides"] = shard_data["pages"][pg["id"]].get("slides", [])
             if isinstance(manifest, dict) and isinstance(manifest.get("sections"), list):
                 existing_bytes = out_path.stat().st_size
                 for sec in manifest.get("sections", []):
@@ -479,6 +505,32 @@ def normalize_markdown(md: str) -> str:
     return md.strip()
 
 
+def strip_toc_from_soup(root: Tag) -> None:
+    """
+    Removes embedded Table of Contents elements inside a reading page (Sphinx/Jupyter Book
+    `div.contents`, `nav.contents`, `div.toctree-wrapper`, Quarto `#TOC`, and any section
+    or heading explicitly titled 'Table of Contents').
+    """
+    for toc_el in root.select(
+        "div.contents, nav.contents, div.toctree-wrapper, #TOC, #table-of-contents, "
+        "nav[role='doc-toc'], .bd-toc, .toc-drawer"
+    ):
+        toc_el.decompose()
+
+    # Also remove any <section> or heading + following list explicitly labeled "Table of Contents"
+    for heading in list(root.find_all(["h1", "h2", "h3", "h4", "p", "strong"])):
+        h_text = re.sub(r"[¶#:\s]+$", "", heading.get_text(" ", strip=True)).strip().lower()
+        if h_text == "table of contents":
+            parent_sec = heading.find_parent("section")
+            if parent_sec is not None and parent_sec is not root:
+                parent_sec.decompose()
+                continue
+            nxt = heading.find_next_sibling()
+            if nxt is not None and nxt.name in ("ul", "ol", "div", "nav"):
+                nxt.decompose()
+            heading.decompose()
+
+
 # ---------------------------------------------------------------------------
 # Language Detection for Code Cards
 # ---------------------------------------------------------------------------
@@ -538,6 +590,9 @@ def extract_blocks_from_html(
     ):
         junk.decompose()
 
+    # Strip any in-page Table of Contents blocks so they don't clutter the slides
+    strip_toc_from_soup(main_root)
+
     blocks: List[Dict[str, Any]] = []
     md_buffer: List[str] = []
     code_counter = 1
@@ -557,6 +612,8 @@ def extract_blocks_from_html(
             if not chunk:
                 continue
             first_line = re.sub(r"^[#*>`\s]+", "", chunk.splitlines()[0]).strip()
+            if first_line.lower() == "table of contents":
+                continue
             title = (first_line[:46] + "...") if len(first_line) > 49 else (first_line or "Reading Notes")
             blocks.append({
                 "kind": "markdown",
@@ -694,7 +751,7 @@ def extract_blocks_from_ipynb(
         or "python"
     )
 
-    page_title = ipynb_path.stem.replace("_", " ").strip()
+    page_title = format_reading_notebook_title(str(ipynb_path))
     blocks: List[Dict[str, Any]] = []
     code_counter = 1
     img_counter = 1
@@ -708,10 +765,10 @@ def extract_blocks_from_ipynb(
         source = source.strip()
 
         if ctype == "markdown" and source:
-            if idx == 0:
-                m_h1 = re.match(r"^#\s+(.+)$", source, flags=re.MULTILINE)
-                if m_h1:
-                    page_title = m_h1.group(1).strip()
+            # Skip Table of Contents markdown cells
+            first_clean = re.sub(r"^[#*>`:\s]+", "", source.splitlines()[0]).strip().lower()
+            if first_clean == "table of contents":
+                continue
 
             if "<iframe" in source.lower():
                 frag = BeautifulSoup(source, "html.parser")
@@ -934,24 +991,29 @@ def paginate_blocks_into_slides(
 
 
 # ---------------------------------------------------------------------------
-# Course Site Crawler (Collects All Pages into One Section)
+# Course Site Crawler (Collects All Reading_xx Pages into One Section)
 # ---------------------------------------------------------------------------
 def is_page_candidate(title: str, url_or_path: str, filter_mode: str) -> bool:
+    stem = Path(urlparse(url_or_path).path).stem.lower()
+    # Always skip landing / index / search pages
+    if stem in ("index", "intro", "search", "genindex", "404"):
+        return False
     if filter_mode == "all":
         return True
     haystack = f"{title} {url_or_path}".lower()
-    return bool(re.search(r"\breading(s)?\b|[_/-]reading[_/-]|[_/-]read[_/-]", haystack))
+    return bool(re.search(r"reading[\s_-]*\d+|\breading(s)?\b", haystack))
 
 
 def discover_site_pages(
     root_url: str,
     session: requests.Session,
-    filter_mode: str = "all",
+    filter_mode: str = "readings",
     target_section: str = "Readings"
 ) -> List[Dict[str, str]]:
     """
-    Fetches the root course page and extracts all internal content pages in
-    navigation order, assigning every page to `target_section` (default: "Readings").
+    Fetches the root course page and extracts all Reading_XX HTML links from both
+    the sidebar navigation and the main toctree body, assigning every reading
+    to `target_section` (default: "Readings") with notebook title `Reading_XX`.
     """
     print(f"[CRAWL] Fetching course index: {root_url}", flush=True)
     resp = session.get(root_url, timeout=25)
@@ -964,13 +1026,15 @@ def discover_site_pages(
     discovered: List[Dict[str, str]] = []
     seen_urls: Set[str] = set()
 
-    nav_containers = soup.select(
-        "nav.bd-links, nav.bd-docs-nav, #quarto-sidebar, .sidebar-menu-container, nav, main"
+    # Search both navigation sidebars AND main content toctree lists
+    search_roots = soup.select(
+        "nav.bd-links, nav.bd-docs-nav, #quarto-sidebar, .sidebar-menu-container, "
+        "div.toctree-wrapper, main, article, nav"
     )
-    if not nav_containers:
-        nav_containers = [soup]
+    if not search_roots:
+        search_roots = [soup]
 
-    for container in nav_containers:
+    for container in search_roots:
         for el in container.find_all("a", recursive=True):
             href = (el.get("href") or "").strip()
             if not href or href.startswith(("#", "mailto:", "javascript:")):
@@ -996,17 +1060,16 @@ def discover_site_pages(
                 continue
 
             link_text = re.sub(r"\s+", " ", el.get_text(" ", strip=True)).strip()
-            if not link_text:
-                link_text = Path(p_url.path).stem.replace("_", " ")
-
             if is_page_candidate(link_text, abs_url, filter_mode):
                 seen_urls.add(abs_url)
+                nb_title = format_reading_notebook_title(abs_url, link_text)
                 discovered.append({
                     "url": abs_url,
-                    "title": link_text,
+                    "title": nb_title,
                     "section": target_section
                 })
 
+    discovered.sort(key=lambda d: natural_sort_key(d["url"]))
     return discovered
 
 
@@ -1073,7 +1136,7 @@ def run_migration(args: argparse.Namespace) -> None:
     )
 
     session = requests.Session()
-    session.headers.update({"User-Agent": "EngNotes-Jupyter-Migrator/1.2"})
+    session.headers.update({"User-Agent": "EngNotes-Jupyter-Migrator/1.3"})
     img_cache: Dict[str, Optional[str]] = {}
 
     items_to_process: List[Dict[str, Any]] = []
@@ -1086,13 +1149,17 @@ def run_migration(args: argparse.Namespace) -> None:
             target_section=target_section_name
         )
         if not discovered:
-            print(f"[WARN] No pages matched filter='{args.filter}' on {args.url}.", flush=True)
+            print(
+                f"[WARN] No pages matched filter='{args.filter}' on {args.url}. "
+                f"Tip: try --filter all",
+                flush=True
+            )
             return
         for d in discovered:
             items_to_process.append({
                 "mode": "url",
                 "source": d["url"],
-                "title_hint": d["title"],
+                "notebook_title": d["title"],
                 "section": target_section_name
             })
     else:
@@ -1106,19 +1173,18 @@ def run_migration(args: argparse.Namespace) -> None:
                 and p.suffix.lower() in (".ipynb", ".html")
                 and ".ipynb_checkpoints" not in p.parts
                 and not p.name.startswith(".")
-                and p.name.lower() != "index.html"
             ],
             key=lambda p: natural_sort_key(p.relative_to(in_dir).as_posix())
         )
         for p in candidates:
             rel = p.relative_to(in_dir).as_posix()
-            title_hint = p.stem.replace("_", " ").strip()
-            if is_page_candidate(title_hint, rel, args.filter):
+            if is_page_candidate(p.stem, rel, args.filter):
+                nb_title = format_reading_notebook_title(rel, p.stem)
                 items_to_process.append({
                     "mode": "file",
                     "path": p,
                     "source": rel,
-                    "title_hint": title_hint,
+                    "notebook_title": nb_title,
                     "section": target_section_name
                 })
 
@@ -1128,30 +1194,30 @@ def run_migration(args: argparse.Namespace) -> None:
     session_written_bytes = 0
 
     print(
-        f"\n[START] Queued {total} page(s) -> Single Section: '{target_section_name}'\n"
+        f"\n[START] Queued {total} reading notebook(s) -> Single Section: '{target_section_name}'\n"
         f"        Output JSON: {out_path} | Slide format: {args.format} | Filter: {args.filter}\n",
         flush=True
     )
 
     for idx, item in enumerate(items_to_process, start=1):
         if STOP_REQUESTED:
-            print("[STOP] Halting cleanly before next page as requested.", flush=True)
+            print("[STOP] Halting cleanly before next reading as requested.", flush=True)
             break
 
         source_id = item["source"]
-        title_hint = item["title_hint"]
+        nb_title = item["notebook_title"]
         sec_title = item["section"]
 
         already_done = (
             source_id.lower() in converted_sources
-            or title_hint.lower() in converted_titles
+            or nb_title.lower() in converted_titles
         )
         if already_done and not args.force:
             skipped_now += 1
-            print(f"[{idx}/{total}] [SKIP] Already in JSON: {title_hint} ({source_id})", flush=True)
+            print(f"[{idx}/{total}] [SKIP] Already in JSON: {nb_title} ({source_id})", flush=True)
             continue
 
-        print(f"[{idx}/{total}] [WORK] Fetching & converting: {title_hint} -> Section '{sec_title}'", flush=True)
+        print(f"[{idx}/{total}] [WORK] Fetching & converting: {nb_title} ({source_id}) -> Section '{sec_title}'", flush=True)
         t0 = time.perf_counter()
         prev_json_bytes = out_path.stat().st_size if out_path.is_file() else 0
 
@@ -1160,7 +1226,7 @@ def run_migration(args: argparse.Namespace) -> None:
                 print(f"  -> [OPEN]  GET {source_id}", flush=True)
                 resp = session.get(source_id, timeout=25)
                 resp.raise_for_status()
-                parsed_title, blocks = extract_blocks_from_html(
+                _, blocks = extract_blocks_from_html(
                     html_text=resp.text,
                     page_url=source_id,
                     local_dir=None,
@@ -1172,13 +1238,13 @@ def run_migration(args: argparse.Namespace) -> None:
                 f_path: Path = item["path"]
                 print(f"  -> [OPEN]  Reading local file: {source_id}", flush=True)
                 if f_path.suffix.lower() == ".ipynb":
-                    parsed_title, blocks = extract_blocks_from_ipynb(
+                    _, blocks = extract_blocks_from_ipynb(
                         ipynb_path=f_path,
                         img_cache=img_cache,
                         include_outputs=not args.no_outputs
                     )
                 else:
-                    parsed_title, blocks = extract_blocks_from_html(
+                    _, blocks = extract_blocks_from_html(
                         html_text=f_path.read_text(encoding="utf-8"),
                         page_url=None,
                         local_dir=f_path.parent,
@@ -1190,9 +1256,8 @@ def run_migration(args: argparse.Namespace) -> None:
             print(f"  !! [ERROR] Failed processing {source_id}: {exc}\n", flush=True)
             continue
 
-        final_title = parsed_title if (parsed_title and parsed_title != "Course Reading") else title_hint
         elapsed = time.perf_counter() - t0
-        print(f"  <- [CLOSE] Parsed '{final_title}' ({len(blocks)} block(s) in {elapsed:.2f}s)", flush=True)
+        print(f"  <- [CLOSE] Parsed '{nb_title}' ({len(blocks)} block(s) in {elapsed:.2f}s)", flush=True)
 
         section = get_or_create_section(manifest, sec_title)
         subsection = get_target_subsection(section, sec_title)
@@ -1202,7 +1267,7 @@ def run_migration(args: argparse.Namespace) -> None:
             (
                 i for i, p in enumerate(pages_list)
                 if str(p.get("sourceUrl") or p.get("sourceFile") or "").lower() == source_id.lower()
-                or (p.get("title") or "").strip().lower() == final_title.strip().lower()
+                or (p.get("title") or "").strip().lower() == nb_title.strip().lower()
             ),
             None
         )
@@ -1210,7 +1275,7 @@ def run_migration(args: argparse.Namespace) -> None:
         if existing_idx is not None:
             pg_id = pages_list[existing_idx]["id"]
         else:
-            pg_id = f"pg-read-{slugify(final_title)}-{len(pages_list) + 1}"
+            pg_id = f"pg-{slugify(nb_title)}-{len(pages_list) + 1}"
 
         slides = paginate_blocks_into_slides(blocks, page_id=pg_id, fmt=args.format)
 
@@ -1222,7 +1287,7 @@ def run_migration(args: argparse.Namespace) -> None:
 
         page_obj: Dict[str, Any] = {
             "id": pg_id,
-            "title": final_title,
+            "title": nb_title,
             "published": True,
             "format": args.format,
             "updatedAt": int(time.time() * 1000),
@@ -1237,24 +1302,24 @@ def run_migration(args: argparse.Namespace) -> None:
             pages_list[existing_idx] = page_obj
         else:
             pages_list.append(page_obj)
-            # Keep pages naturally sorted (e.g., reading_01, reading_02, ..., reading_10)
             pages_list.sort(
-                key=lambda p: natural_sort_key(str(p.get("sourceUrl") or p.get("sourceFile") or p.get("title") or ""))
+                key=lambda p: natural_sort_key(str(p.get("title") or p.get("sourceUrl") or ""))
             )
 
         manifest["exportedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
         payload_bytes = len(json.dumps(page_obj, ensure_ascii=False).encode("utf-8"))
-        total_json_bytes = atomic_write_json(out_path, manifest)
+        # total_json_bytes = atomic_write_json(out_path, manifest)
+        total_json_bytes = write_sharded_manifest(out_path, manifest)
         delta_bytes = max(0, total_json_bytes - prev_json_bytes)
 
         converted_sources.add(source_id.lower())
-        converted_titles.add(final_title.strip().lower())
+        converted_titles.add(nb_title.strip().lower())
         converted_now += 1
         session_written_bytes += payload_bytes
 
         print(
-            f"  >> [JSON SAVED & CLOSED] Wrote {format_size_kb_mb(payload_bytes)} for this page "
+            f"  >> [JSON SAVED & CLOSED] Wrote {format_size_kb_mb(payload_bytes)} for {nb_title} "
             f"(file delta: +{format_size_kb_mb(delta_bytes)}) | Total JSON: {format_size_kb_mb(total_json_bytes)}\n"
             f"     Cards: {len(slides)} slide(s) | {n_md} markdown, {n_code} code, "
             f"{n_img} image(s), {n_yt} YouTube video(s), {n_sim} simulation iframe(s)\n",
@@ -1276,7 +1341,7 @@ def run_migration(args: argparse.Namespace) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Convert Jupyter static site pages (or local .ipynb/.html files) into a single 'Readings' section in an EngNotes course-manifest.json."
+        description="Convert Jupyter static site readings into separate Reading_XX notebooks inside a single 'Readings' section."
     )
     src_group = parser.add_mutually_exclusive_group(required=True)
     src_group.add_argument("--url", help="Root URL of the hosted Jupyter course site (e.g. https://alexanderallenbrown.github.io/ES103_SP26)")
@@ -1286,10 +1351,10 @@ def main() -> None:
     parser.add_argument("--course-id", default="ES-103", help="Course ID used if initializing a new manifest")
     parser.add_argument("--course-title", default="ES 103 — Course Notes", help="Course Title used if initializing a new manifest")
     parser.add_argument("--format", choices=["a4", "16:9"], default="a4", help="Target EngNotes slide format (default: a4 for readable vertical readings)")
-    parser.add_argument("--filter", choices=["all", "readings"], default="all", help="Import 'all' pages on the site (default) or only pages matching 'reading(s)'")
-    parser.add_argument("--section", default="Readings", help="Target Section name where all imported pages are placed (default: 'Readings')")
+    parser.add_argument("--filter", choices=["readings", "all"], default="readings", help="Import only reading_XX pages (default) or 'all' non-index pages")
+    parser.add_argument("--section", default="Readings", help="Target Section name where all Reading_XX notebooks are placed (default: 'Readings')")
     parser.add_argument("--no-outputs", action="store_true", help="Exclude code cell stdout/text outputs (keeps input code & plot images)")
-    parser.add_argument("--force", action="store_true", help="Re-import and overwrite pages already present in --out")
+    parser.add_argument("--force", action="store_true", help="Re-import and overwrite readings already present in --out")
 
     args = parser.parse_args()
     run_migration(args)

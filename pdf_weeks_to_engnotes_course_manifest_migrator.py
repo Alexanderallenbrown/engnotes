@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-pdf_weeks_to_engnotes_course_manifest_migrator_3.py
+pdf_weeks_to_engnotes_course_manifest_migrator_2.py
 
 Crawls a directory for PDF files named like "Week01_Monday.pdf" (or "Week 1 - Lecture.pdf", etc.)
-and builds an EngNotes `course-manifest.json` bundle — OR appends a single PDF file into an
-existing `course-manifest.json` file.
+and builds an EngNotes sharded `course-manifest.json` + `sections/<id>.json` bundle — OR appends
+a single PDF file into an existing `course-manifest.json` file.
 
 Features:
   - Directory mode (`--input-dir`):
       * One Section per Week (sorted chronologically: Week 01, Week 02, ...)
       * One Page ("notebook") per PDF inside that Week's subsection
-      * Incremental atomic JSON saves after EVERY PDF (safe to Ctrl+C anytime)
-      * Automatic resume: if `--out` already exists, loads it, skips already-converted PDFs
+      * Incremental atomic sharded JSON saves after EVERY PDF (safe to Ctrl+C anytime)
+      * Automatic resume: if `--out` already exists, loads & hydrates it, skips already-converted PDFs
         (unless `--force` is passed), and continues appending remaining PDFs
   - Single-PDF Append mode (`--append-pdf` + `--manifest`):
       * Parses a single PDF (auto-detecting Week/Day from filename or using `--section` / `--title`)
@@ -32,6 +32,7 @@ Features:
 Requirements:
   pip install pymupdf
 """
+from __future__ import annotations
 
 import argparse
 import base64
@@ -44,6 +45,12 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set, Tuple
+
+from engnotes_shard_writer import (
+    get_sharded_total_bytes,
+    hydrate_sharded_manifest,
+    write_sharded_manifest,
+)
 
 try:
     import fitz  # PyMuPDF
@@ -842,13 +849,13 @@ def load_or_create_manifest_for_directory(
 ) -> Tuple[Dict[str, Any], Set[str], Set[str]]:
     converted_sources: Set[str] = set()
     converted_titles: Set[str] = set()
-
     if out_path.is_file():
         print(f"[RESUME] Found existing manifest at: {out_path}", flush=True)
         try:
             manifest = json.loads(out_path.read_text(encoding="utf-8"))
+            manifest = hydrate_sharded_manifest(out_path, manifest)
             if isinstance(manifest, dict) and isinstance(manifest.get("sections"), list):
-                existing_bytes = out_path.stat().st_size
+                existing_bytes = get_sharded_total_bytes(out_path)
                 for sec in manifest.get("sections", []):
                     for sub in sec.get("subsections", []):
                         for pg in sub.get("pages", []):
@@ -1032,7 +1039,7 @@ def build_manifest_from_pdf_directory(
                 counter += 1
                 pg_id = f"{prefix}-{counter}"
 
-        prev_file_bytes = out_path.stat().st_size if out_path.is_file() else 0
+        prev_file_bytes = get_sharded_total_bytes(out_path)
 
         try:
             page_obj, nb_strokes, nb_imgs, nb_mds = convert_pdf_to_engnotes_page(
@@ -1062,7 +1069,8 @@ def build_manifest_from_pdf_directory(
         manifest["exportedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
         pdf_payload_bytes = len(json.dumps(page_obj, ensure_ascii=False).encode("utf-8"))
-        total_json_bytes = atomic_write_json(out_path, manifest)
+        shard_stats = write_sharded_manifest(out_path, manifest)
+        total_json_bytes = shard_stats["total_bytes"]
         delta_bytes = max(0, total_json_bytes - prev_file_bytes)
 
         converted_sources.add(rel_source.lower())
@@ -1072,19 +1080,22 @@ def build_manifest_from_pdf_directory(
 
         print(
             f"  >> [JSON SAVED & CLOSED] Wrote {format_size_kb_mb(pdf_payload_bytes)} for this PDF "
-            f"(file delta: +{format_size_kb_mb(delta_bytes)}) | "
-            f"Total JSON size: {format_size_kb_mb(total_json_bytes)}\n"
+            f"(delta: +{format_size_kb_mb(delta_bytes)}) | "
+            f"Index: {format_size_kb_mb(shard_stats['index_bytes'])} | "
+            f"Total ({shard_stats['shard_count']} shards): {format_size_kb_mb(total_json_bytes)}\n"
             f"     Contents: {len(page_obj['slides'])} slide(s), {nb_strokes} strokes, "
             f"{nb_imgs} image card(s), {nb_mds} markdown card(s)\n",
             flush=True
         )
 
-    final_bytes = out_path.stat().st_size if out_path.is_file() else 0
+    final_bytes = get_sharded_total_bytes(out_path)
+    index_bytes = out_path.stat().st_size if out_path.is_file() else 0
     print(
         "====================================================================\n"
         f"[SUMMARY] Converted this run: {converted_now} | Skipped (already done): {skipped_now} | Total scanned: {total_files}\n"
         f"          Session JSON payload written: {format_size_kb_mb(session_written_bytes)}\n"
-        f"          Final manifest file size:     {format_size_kb_mb(final_bytes)}\n"
+        f"          Index manifest file size:     {format_size_kb_mb(index_bytes)}\n"
+        f"          Total sharded bundle size:    {format_size_kb_mb(final_bytes)}\n"
         f"          Saved and closed at:          {out_path}\n"
         "====================================================================",
         flush=True
@@ -1236,7 +1247,7 @@ def append_single_pdf_to_manifest(
 # ---------------------------------------------------------------------------
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Build an EngNotes course-manifest.json from a directory of WeekXX_Day.pdf files, "
+        description="Build an EngNotes sharded course-manifest.json from a directory of WeekXX_Day.pdf files, "
                     "or append a single PDF into an existing course-manifest.json."
     )
 
@@ -1362,8 +1373,9 @@ def main() -> None:
             raise FileNotFoundError(f"Existing manifest not found: {manifest_path}")
 
         print(f"[OPEN] Loading existing manifest: {manifest_path}", flush=True)
-        prev_bytes = manifest_path.stat().st_size
+        prev_bytes = get_sharded_total_bytes(manifest_path)
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest = hydrate_sharded_manifest(manifest_path, manifest)
 
         manifest, payload_bytes = append_single_pdf_to_manifest(
             manifest=manifest,
@@ -1379,12 +1391,14 @@ def main() -> None:
         )
 
         out_path = Path(args.out).resolve() if args.out else manifest_path
-        total_bytes = atomic_write_json(out_path, manifest)
+        shard_stats = write_sharded_manifest(out_path, manifest)
+        total_bytes = shard_stats["total_bytes"]
         delta_bytes = max(0, total_bytes - prev_bytes)
         print(
             f"  >> [JSON SAVED & CLOSED] Wrote {format_size_kb_mb(payload_bytes)} for this PDF "
-            f"(file delta: +{format_size_kb_mb(delta_bytes)}) | "
-            f"Total JSON size: {format_size_kb_mb(total_bytes)} at {out_path}",
+            f"(delta: +{format_size_kb_mb(delta_bytes)}) | "
+            f"Index: {format_size_kb_mb(shard_stats['index_bytes'])} | "
+            f"Total ({shard_stats['shard_count']} shards): {format_size_kb_mb(total_bytes)} at {out_path}",
             flush=True
         )
 
