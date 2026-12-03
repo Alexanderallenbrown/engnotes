@@ -29,4 +29,4 @@ To ensure every course automatically uses your latest updates to `index.html` wi
 Because `index.html` includes built-in `?manifest=` URL discovery (`autoDiscoverManifestIfFresh`), you launch any course by passing its manifest URL to your central EngNotes deployment:
 
 ```text
-[https://kirknguyenle.github.io/SmartSession/?manifest=https://kirknguyenle.github.io/GF_Pilots_1/course-manifest.json]
+https://kirknguyenle.github.io/SmartSession/?manifest=https://kirknguyenle.github.io/GF_Pilots_1/course-manifest.json
