@@ -111,9 +111,9 @@
     /* Slide / Page Sheet */
     .slide-sheet {
       position: relative;
-      background-color: #ffffff;
+      background-color: #1a1818;
       border-radius: 14px;
-      box-shadow: 0 18px 45px -12px rgba(15, 23, 42, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.08);
+      box-shadow: 0 18px 45px -12px rgba(106, 107, 110, 0.18), 0 0 0 1px rgba(15, 23, 42, 0.08);
       overflow: hidden;
       transition: box-shadow 0.2s ease;
     }
@@ -134,7 +134,7 @@
       background-size: 24px 24px;
     }
     .grid-ruled {
-      background-image: linear-gradient(to bottom, rgba(148, 163, 184, 0.45) 1px, transparent 1px);
+      background-image: linear-gradient(to bottom, rgba(159, 168, 180, 0.45) 1px, transparent 1px);
       background-size: 100% 28px;
     }
     .grid-blank {
@@ -158,7 +158,7 @@
       font-size: 11px;
       font-weight: 600;
       color: #475569;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+      box-shadow: 0 2px 8px rgba(123, 124, 128, 0.06);
     }
 
     /* Content Cards Layer */
@@ -171,9 +171,9 @@
     .note-card {
       position: absolute;
       border-radius: 10px;
-      background: #ffffff;
+      background: #1a1818;
       border: 1px solid rgba(203, 213, 225, 0.75);
-      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+      box-shadow: 0 4px 14px rgba(143, 144, 146, 0.06);
       display: flex;
       flex-direction: column;
       overflow: visible;
@@ -212,7 +212,7 @@
       left: 0;
       right: 0;
       height: 28px;
-      background: rgba(255, 255, 255, 0.96);
+      background: rgba(15, 14, 14, 0.96);
       backdrop-filter: blur(8px);
       border: 1px solid #cbd5e1;
       border-radius: 8px;
@@ -226,7 +226,7 @@
       transform: translateY(4px);
       transition: opacity 0.14s ease, transform 0.14s ease;
       z-index: 30;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.1);
+      box-shadow: 0 4px 12px rgba(200, 201, 204, 0.1);
       cursor: grab;
     }
     .card-header-bar:active {
@@ -249,11 +249,11 @@
       display: flex;
       align-items: center;
       gap: 4px;
-      background: rgba(255, 255, 255, 0.96);
+      background: rgba(12, 11, 11, 0.96);
       border: 1px solid #cbd5e1;
       border-radius: 9999px;
       padding: 2px 6px;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);
+      box-shadow: 0 4px 12px rgba(2, 48, 155, 0.12);
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.14s ease;
@@ -395,7 +395,7 @@
       position: absolute;
       width: 12px;
       height: 12px;
-      background: #ffffff;
+      background: #1a1818;
       border: 2.5px solid var(--laf-maroon);
       border-radius: 3px;
       z-index: 35;
@@ -430,7 +430,7 @@
       width: 12px;
       height: 12px;
       background: #f59e0b;
-      border: 2px solid #ffffff;
+      border: 2px solid #1a1818;
       border-radius: 9999px;
     }
 
@@ -532,7 +532,7 @@
     }
     .dock-btn.active-tool {
       background: var(--laf-maroon);
-      color: #ffffff;
+      color: #1a1818;
       box-shadow: 0 3px 10px rgba(128, 0, 0, 0.28);
     }
 
@@ -544,7 +544,7 @@
       bottom: 0;
       width: 310px;
       max-width: 86vw;
-      background: #ffffff;
+      background: #1a1818;
       border-right: 1px solid #cbd5e1;
       z-index: 70;
       display: flex;
@@ -663,7 +663,7 @@
         height: auto !important;
         min-height: 0 !important;
         overflow: visible !important;
-        background: #ffffff !important;
+        background: #1a1818 !important;
         display: block !important;
       }
       #top-navbar,
@@ -690,7 +690,7 @@
         page-break-after: always !important;
         break-after: page !important;
         overflow: hidden !important;
-        background-color: #ffffff !important;
+        background-color: #1a1818 !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
@@ -3214,7 +3214,7 @@
       const btn = document.getElementById('stylus-only-btn');
       if (btn) {
         btn.style.backgroundColor = appState.penOnlyMode ? '#800000' : '';
-        btn.style.color = appState.penOnlyMode ? '#ffffff' : '';
+        btn.style.color = appState.penOnlyMode ? '#1a1818' : '';
       }
       showToast(appState.penOnlyMode
         ? 'Active Stylus Only ON (Surface Pen / S Pen / Apple Pencil — touch palm rejected)'
@@ -4584,7 +4584,7 @@ json.dumps({
         return [
           { kind: 'line', x1: 25, y1: 192, x2: 435, y2: 192, stroke: '#475569', sw: 3 },
           { kind: 'rect', x: 75, y: 112, w: 300, h: 48, stroke: '#800000', fill: '#fdf2f2', sw: 3 },
-          { kind: 'rect', x: 145, y: 74, w: 150, h: 42, stroke: '#800000', fill: '#ffffff', sw: 2.5 },
+          { kind: 'rect', x: 145, y: 74, w: 150, h: 42, stroke: '#800000', fill: '#1a1818', sw: 2.5 },
           { kind: 'circle', x: 135, y: 166, w: 50, h: 50, stroke: '#0f172a', fill: '#e2e8f0', sw: 4 },
           { kind: 'circle', x: 315, y: 166, w: 50, h: 50, stroke: '#0f172a', fill: '#e2e8f0', sw: 4 },
           { kind: 'circle', x: 225, y: 132, w: 14, h: 14, stroke: '#800000', fill: '#800000', sw: 2 },
@@ -4596,7 +4596,7 @@ json.dumps({
       if (templateKey === 'car-top') {
         return [
           { kind: 'rect', x: 110, y: 70, w: 240, h: 100, stroke: '#800000', fill: '#fdf2f2', sw: 3 },
-          { kind: 'rect', x: 165, y: 80, w: 120, h: 80, stroke: '#800000', fill: '#ffffff', sw: 2 },
+          { kind: 'rect', x: 165, y: 80, w: 120, h: 80, stroke: '#800000', fill: '#1a1818', sw: 2 },
           { kind: 'rect', x: 132, y: 54, w: 42, h: 14, stroke: '#0f172a', fill: '#334155', sw: 2 },
           { kind: 'rect', x: 132, y: 172, w: 42, h: 14, stroke: '#0f172a', fill: '#334155', sw: 2 },
           { kind: 'rect', x: 282, y: 54, w: 42, h: 14, stroke: '#0f172a', fill: '#334155', sw: 2, rot: -15 },
@@ -4611,7 +4611,7 @@ json.dumps({
         return [
           { kind: 'line', x1: 60, y1: 198, x2: 400, y2: 198, stroke: '#475569', sw: 3 },
           { kind: 'rect', x: 135, y: 98, w: 190, h: 66, stroke: '#800000', fill: '#fdf2f2', sw: 3 },
-          { kind: 'rect', x: 162, y: 58, w: 136, h: 42, stroke: '#800000', fill: '#ffffff', sw: 2.5 },
+          { kind: 'rect', x: 162, y: 58, w: 136, h: 42, stroke: '#800000', fill: '#1a1818', sw: 2.5 },
           { kind: 'rect', x: 138, y: 158, w: 26, h: 38, stroke: '#0f172a', fill: '#334155', sw: 2 },
           { kind: 'rect', x: 296, y: 158, w: 26, h: 38, stroke: '#0f172a', fill: '#334155', sw: 2 },
           { kind: 'circle', x: 168, y: 132, w: 20, h: 20, stroke: '#d97706', fill: '#fef3c7', sw: 2 },
@@ -4819,7 +4819,7 @@ json.dumps({
             const r = 18;
             return `<g stroke="${stroke}" stroke-width="${sw}" fill="none" stroke-linecap="round">
               <line x1="0" y1="0" x2="${(mid - r).toFixed(1)}" y2="0"/>
-              <circle cx="${mid.toFixed(1)}" cy="0" r="${r}" fill="#ffffff"/>
+              <circle cx="${mid.toFixed(1)}" cy="0" r="${r}" fill="#1a1818"/>
               <line x1="${(mid + r).toFixed(1)}" y1="0" x2="${len.toFixed(1)}" y2="0"/>
               <line x1="${(mid + 4).toFixed(1)}" y1="0" x2="${(mid + 12).toFixed(1)}" y2="0" stroke-width="2"/>
               <line x1="${(mid + 8).toFixed(1)}" y1="-4" x2="${(mid + 8).toFixed(1)}" y2="4" stroke-width="2"/>
@@ -4852,13 +4852,13 @@ json.dumps({
           const cx = it.x;
           const cy = it.y;
           const tf = rot ? ` transform="rotate(${rot} ${cx} ${cy})"` : '';
-          return `<g${tf}><polygon points="${cx},${cy} ${cx - 14},${cy + 24} ${cx + 14},${cy + 24}" fill="${fill === 'none' ? '#ffffff' : fill}" stroke="${stroke}" stroke-width="${sw}"/><line x1="${cx - 20}" y1="${cy + 24}" x2="${cx + 20}" y2="${cy + 24}" stroke="${stroke}" stroke-width="${sw}"/></g>`;
+          return `<g${tf}><polygon points="${cx},${cy} ${cx - 14},${cy + 24} ${cx + 14},${cy + 24}" fill="${fill === 'none' ? '#1a1818' : fill}" stroke="${stroke}" stroke-width="${sw}"/><line x1="${cx - 20}" y1="${cy + 24}" x2="${cx + 20}" y2="${cy + 24}" stroke="${stroke}" stroke-width="${sw}"/></g>`;
         }
         if (it.kind === 'roller') {
           const cx = it.x;
           const cy = it.y;
           const tf = rot ? ` transform="rotate(${rot} ${cx} ${cy})"` : '';
-          return `<g${tf}><polygon points="${cx},${cy} ${cx - 13},${cy + 18} ${cx + 13},${cy + 18}" fill="#ffffff" stroke="${stroke}" stroke-width="${sw}"/><circle cx="${cx - 7}" cy="${cy + 23}" r="4.5" fill="#ffffff" stroke="${stroke}" stroke-width="2"/><circle cx="${cx + 7}" cy="${cy + 23}" r="4.5" fill="#ffffff" stroke="${stroke}" stroke-width="2"/><line x1="${cx - 20}" y1="${cy + 28}" x2="${cx + 20}" y2="${cy + 28}" stroke="${stroke}" stroke-width="${sw}"/></g>`;
+          return `<g${tf}><polygon points="${cx},${cy} ${cx - 13},${cy + 18} ${cx + 13},${cy + 18}" fill="#1a1818" stroke="${stroke}" stroke-width="${sw}"/><circle cx="${cx - 7}" cy="${cy + 23}" r="4.5" fill="#1a1818" stroke="${stroke}" stroke-width="2"/><circle cx="${cx + 7}" cy="${cy + 23}" r="4.5" fill="#1a1818" stroke="${stroke}" stroke-width="2"/><line x1="${cx - 20}" y1="${cy + 28}" x2="${cx + 20}" y2="${cy + 28}" stroke="${stroke}" stroke-width="${sw}"/></g>`;
         }
         if (it.kind === 'text') {
           const tf = rot ? ` transform="rotate(${rot} ${it.x} ${it.y})"` : '';
@@ -5167,7 +5167,7 @@ json.dumps({
           h.setAttribute('cy', String(cy));
           h.setAttribute('r', '6');
           h.setAttribute('fill', fillHex);
-          h.setAttribute('stroke', '#ffffff');
+          h.setAttribute('stroke', '#1a1818');
           h.setAttribute('stroke-width', '2');
           h.style.cursor = 'grab';
           h.addEventListener('pointerdown', (e) => {
