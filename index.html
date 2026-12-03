@@ -1359,13 +1359,14 @@
       ];
 
       for (let w = 1; w <= 15; w++) {
-        const dayDefs = [
-          { slug: 'mon', label: 'Monday' },
-          { slug: 'wed', label: 'Wednesday' },
-          { slug: 'fri', label: 'Friday' }
+        const fileDefs = [
+          { slug: 'main', label: 'Main' },
+          { slug: 'target', label: 'Target' },
+          { slug: 'assets', label: 'Assets' },
+          { slug: 'update', label: 'Update'}
         ];
 
-        const lecturePages = dayDefs.map(d => {
+        const briefPages = fileDefs.map(d => {
           const pgId = `page-w${w}-${d.slug}`;
           const isFirst = (w === 1 && d.slug === 'mon');
           return {
@@ -1412,31 +1413,31 @@
         });
 
         sections.push({
-          id: `sec-week-${w}`,
-          title: `Week ${w}`,
+          id: `sec-session-${w}`,
+          title: `Session ${w}`,
           color: SECTION_COLORS[(w - 1) % SECTION_COLORS.length],
           expanded: w === 1,
           subsections: [
             {
-              id: `sub-w${w}-lec`,
-              title: 'Lectures',
+              id: `sub-w${w}-brf`,
+              title: 'Briefings',
               expanded: true,
-              pages: lecturePages
+              pages: briefPages
             },
             {
-              id: `sub-w${w}-asgn`,
-              title: 'Assignments',
+              id: `sub-w${w}-tasks`,
+              title: 'Tasks',
               expanded: true,
               pages: [
                 {
-                  id: `page-w${w}-asgn1`,
-                  title: `Week ${w} Assignment`,
+                  id: `page-w${w}-tasks1`,
+                  title: `Mission ${w} Tasks`,
                   published: true,
                   format: 'a4',
                   updatedAt: now,
                   slides: [
                     {
-                      id: `page-w${w}-asgn1-s1`,
+                      id: `page-w${w}-tasks1-s1`,
                       format: 'a4',
                       grid: 'dots',
                       cards: [],
