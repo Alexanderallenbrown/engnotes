@@ -1,6 +1,6 @@
 {
-  "courseId": "ENGR101-15week-semester-template",
-  "courseTitle": "ENGR 000 — Made Up Engineering Course",
+  "courseId": "girl-frame-test",
+  "courseTitle": "Example Girlframe Game",
   "iframePresets": [
     {
       "id": "preset-me377",
@@ -17,8 +17,8 @@
   ],
   "sections": [
     {
-      "id": "sec-course-info",
-      "title": "Course Info & Syllabus",
+      "id": "session-0",
+      "title": "Session Zero Review",
       "color": "#800000",
       "expanded": false,
       "subsections": [
@@ -47,7 +47,7 @@
                       "y": 52,
                       "w": 682,
                       "h": 260,
-                      "content": "# ENGR 101 — Engineering Mechanics & Analysis\n\nWelcome to **EngNotes**. Use the **Notebook** drawer on the left to navigate weekly lectures and assignments, annotate live with your **Surface Pen / S Pen**, or run **Python + NumPy + Matplotlib** code blocks directly in the browser.\n\n- **Governing Equation:** $m\\ddot{x} + c\\dot{x} + kx = F_0\\cos(\\omega t)$\n- **Press `▶ Present`** for clean fullscreen lecture delivery."
+                      "content": ""
                     }
                   ],
                   "strokes": []
