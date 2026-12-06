@@ -784,7 +784,7 @@
       </div>
       <input id="course-title-input" type="text" value="ENGR 000 — Made Up Engineering Course" onchange="updateCourseTitle(this.value)" class="w-full rounded-lg border border-black-300 bg-black px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-[#800000]" />
       <div class="flex items-center gap-1.5">
-        <button type="button" onclick="addNewSection()" class="flex-1 py-1.5 rounded-lg text-slate text-[11px] font-bold shadow-2xs cursor-pointer" style="background-color:#800000;">+ New Unit</button>
+        <button type="button" onclick="addNewSection()" class="flex-1 py-1.5 rounded-lg text-slate text-[11px] font-bold shadow-2xs cursor-pointer" style="background-color:#800000;">+ New Session</button>
         <button type="button" onclick="exportFullNotebookJson()" class="px-2.5 py-1.5 rounded-lg bg-black-200 hover:bg-black-300 text-slate-800 text-[11px] font-bold cursor-pointer" title="Export Full Backup JSON (Includes Private Instructor Pages)">↓ JSON</button>
         <button type="button" onclick="document.getElementById('import-json-input').click()" class="px-2.5 py-1.5 rounded-lg bg-black-200 hover:bg-black-300 text-slate-800 text-[11px] font-bold cursor-pointer" title="Import Full Backup JSON">↑ JSON</button>
       </div>
@@ -2251,18 +2251,18 @@
       const pgId = 'page-' + Date.now();
       appState.notebook.sections.push({
         id: secId,
-        title: `Unit ${idx}`,
+        title: `Session ${idx}`,
         color: SECTION_COLORS[(idx - 1) % SECTION_COLORS.length],
         expanded: true,
         subsections: [
           {
             id: subId,
-            title: 'Lectures',
+            title: 'Briefings',
             expanded: true,
             pages: [
               {
                 id: pgId,
-                title: 'Lecture 1',
+                title: 'Main',
                 published: true,
                 format: '16:9',
                 updatedAt: Date.now(),
