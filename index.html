@@ -1208,7 +1208,9 @@
             </div>
           </div>
           <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
-            <button type="button" onclick="downloadInstructorManifest()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold cursor-pointer">↓ Instructor JSON</button>
+            <!-- <button type="button" onclick="downloadInstructorManifest()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold cursor-pointer">↓ Instructor JSON</button>
+            <button type="button" onclick="pushManifestToGithub('instructor')" class="px-3.5 py-1.5 rounded-lg bg-amber-800 hover:bg-amber-900 text-white text-xs font-bold shadow-2xs cursor-pointer">↑ Sync Instructor Repo</button> -->
+            <button type="button" onclick="pullInstructorManifestFromGithub()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold cursor-pointer">↓ Pull Instructor Repo</button>
             <button type="button" onclick="pushManifestToGithub('instructor')" class="px-3.5 py-1.5 rounded-lg bg-amber-800 hover:bg-amber-900 text-white text-xs font-bold shadow-2xs cursor-pointer">↑ Sync Instructor Repo</button>
           </div>
         </div>
@@ -6011,17 +6013,29 @@ json.dumps({
       e.target.value = '';
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         try {
           const parsed = JSON.parse(String(reader.result || '{}'));
           if (!parsed || !Array.isArray(parsed.sections)) throw new Error('Invalid notebook JSON');
           appState.notebook = parsed;
           ensureValidSelectionPointers();
-          saveNotebookToLocalStorage();
+
+          const titleInput = document.getElementById('course-title-input');
+          if (titleInput) titleInput.value = appState.notebook.courseTitle || 'EngNotes Course';
+
+          await writeNotebookToIDB(appState.notebook);
+          idbSaveDirty = false;
           renderNotebookTree();
           renderActivePageSlides();
           fitActiveSlideToViewport();
-          showToast('Imported full notebook JSON');
+
+          let privCount = 0;
+          (appState.notebook.sections || []).forEach(s =>
+            (s.subsections || []).forEach(sb =>
+              (sb.pages || []).forEach(p => { if (p.published === false) privCount++; })
+            )
+          );
+          showToast(`Loaded "${parsed.courseTitle || 'Notebook'}" (${privCount} private page${privCount === 1 ? '' : 's'})`);
         } catch (err) {
           showToast('Import failed: ' + err.message);
         }
@@ -6034,12 +6048,15 @@ json.dumps({
       e.target.value = '';
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         try {
           const parsed = JSON.parse(String(reader.result || '{}'));
-          mergeManifestIntoNotebook(parsed, false);
+          const replaceAll = parsed.manifestType === 'instructor-complete';
+          mergeManifestIntoNotebook(parsed, replaceAll);
+          await writeNotebookToIDB(appState.notebook);
+          idbSaveDirty = false;
           closeModal('sync-modal');
-          showToast('Merged manifest into notebook');
+          showToast(replaceAll ? 'Loaded full Instructor Manifest' : 'Merged manifest into notebook');
         } catch (err) {
           showToast('Merge failed: ' + err.message);
         }
@@ -6194,6 +6211,49 @@ json.dumps({
       } catch (err) {
         console.error('Dual GitHub Sync Error:', err);
         showToast('GitHub Sync failed: ' + err.message);
+      }
+    }
+
+    async function pullInstructorManifestFromGithub() {
+      const { owner, instructorRepo, instructorPath, token } = readAndPersistGithubFormPrefs();
+      if (!owner || !instructorRepo || !token) {
+        showToast('Enter GitHub Owner, Instructor Repository, and PAT to pull');
+        return;
+      }
+
+      try {
+        showToast(`Pulling ${instructorPath} from ${owner}/${instructorRepo}...`);
+        const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(instructorRepo)}/contents/${instructorPath}?ref=main&t=${Date.now()}`;
+        const resp = await fetch(apiUrl, {
+          headers: {
+            'Authorization': `Bearer ${token}`,
+            'Accept': 'application/vnd.github.raw+json'
+          }
+        });
+        if (!resp.ok) {
+          const errData = await resp.json().catch(() => ({}));
+          throw new Error(errData.message || resp.statusText);
+        }
+        const manifest = await resp.json();
+        if (!manifest || !Array.isArray(manifest.sections)) {
+          throw new Error('Invalid manifest structure in repository');
+        }
+
+        appState.notebook = manifest;
+        ensureValidSelectionPointers();
+        const titleInput = document.getElementById('course-title-input');
+        if (titleInput) titleInput.value = appState.notebook.courseTitle || 'EngNotes Course';
+
+        await writeNotebookToIDB(appState.notebook);
+        idbSaveDirty = false;
+        renderNotebookTree();
+        renderActivePageSlides();
+        fitActiveSlideToViewport();
+        closeModal('sync-modal');
+        showToast(`Pulled full Instructor notebook from ${owner}/${instructorRepo}!`);
+      } catch (err) {
+        console.error('GitHub Pull Error:', err);
+        showToast('GitHub Pull failed: ' + err.message);
       }
     }
 
