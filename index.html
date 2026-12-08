@@ -890,7 +890,7 @@
       <button id="pres-tool-pen" type="button" onclick="setPresentationInkTool('pen')" class="dock-btn active-tool">✒ Pen</button>
       <button id="pres-tool-highlighter" type="button" onclick="setPresentationInkTool('highlighter')" class="dock-btn">🖍 Highlight</button>
       <button id="pres-tool-eraser" type="button" onclick="setPresentationInkTool('eraser')" class="dock-btn">⌫ Eraser</button>
-
+      <button id="pres-tool-lasso" type="button" onclick="setPresentationInkTool('lasso')" class="dock-btn" title="Lasso Select & Move Ink Strokes">⬡ Lasso</button>
       <div class="h-4 w-px bg-slate-200"></div>
 
       <button type="button" onclick="setInkColor('#0f172a')" data-swatch="#0f172a" class="ink-swatch w-5 h-5 rounded-full border-2 border-white ring-2 ring-[#800000] cursor-pointer" style="background:#0f172a;"></button>
@@ -1308,7 +1308,8 @@
       editingSvgCardId: null,
       pendingCodeOutputCardId: null,
       pendingCodeResourceCardId: null,
-      pendingIframeSnapshotCardId: null
+      pendingIframeSnapshotCardId: null,
+      copiedCard: null
     };
 
     function buildDefault15WeekNotebook() {
@@ -1950,6 +1951,16 @@
           e.stopPropagation();
           addPageToSection(section.id);
         };
+        // rename section functionality
+        const renSecBtn = document.createElement('button');
+        renSecBtn.type = 'button';
+        renSecBtn.className = 'px-1 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-slate-700 hover:bg-slate-200 opacity-0 group-hover:opacity-100 transition cursor-pointer';
+        renSecBtn.textContent = '✎';
+        renSecBtn.title = 'Rename Unit';
+        renSecBtn.onclick = (e) => {
+          e.stopPropagation();
+          renameSectionInline(section);
+        };
         const delSecBtn = document.createElement('button');
         delSecBtn.type = 'button';
         delSecBtn.className = 'px-1 py-0.5 rounded text-[10px] font-bold text-slate-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition cursor-pointer';
@@ -1963,6 +1974,7 @@
         chev.className = 'text-[10px] text-slate-400 font-bold px-1';
         chev.textContent = section.expanded ? '▾' : '▸';
         right.appendChild(addPgBtn);
+        right.appendChild(renSecBtn);
         right.appendChild(delSecBtn);
         right.appendChild(chev);
 
@@ -2363,6 +2375,29 @@
       input.onblur = commit;
     }
 
+    function renameSectionInline(section) {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.value = section.title;
+      input.className = 'fixed top-16 left-1/2 -translate-x-1/2 z-[130] px-3 py-2 rounded-xl border-2 border-[#800000] bg-white shadow-2xl text-xs font-bold text-slate-900 w-72';
+      document.body.appendChild(input);
+      input.focus();
+      input.select();
+      const commit = () => {
+        if (input.value.trim()) {
+          section.title = input.value.trim();
+          saveNotebookToLocalStorage();
+          renderNotebookTree();
+        }
+        input.remove();
+      };
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter') commit();
+        if (e.key === 'Escape') input.remove();
+      };
+      input.onblur = commit;
+    }
+
     /* -----------------------------------------------------------------------
        5. SLIDE & WORKSPACE RENDERING ENGINE
        ----------------------------------------------------------------------- */
@@ -2584,6 +2619,62 @@
     /* -----------------------------------------------------------------------
        6. CONTENT CARD FACTORY (MARKDOWN, LIVE CODE, SEAMLESS IMAGE, SVG, SIM)
        ----------------------------------------------------------------------- */
+    //for card copying:
+    function copySelectedCard(explicitCard = null) {
+      let target = explicitCard;
+      if (!target && appState.selectedCardId) {
+        const pg = getActivePage();
+        if (pg) {
+          for (const sl of pg.slides) {
+            const found = (sl.cards || []).find(c => c.id === appState.selectedCardId);
+            if (found) {
+              target = found;
+              break;
+            }
+          }
+        }
+      }
+      if (!target) return false;
+      appState.copiedCard = JSON.parse(JSON.stringify(target));
+      showToast(`Copied "${target.title || target.type}" — switch slides and press Ctrl+V`);
+      return true;
+    }
+
+    function pasteCopiedCardToActiveSlide() {
+      if (!appState.copiedCard) return false;
+      const sl = getTargetSlideForInsertion();
+      if (!sl) return false;
+
+      const clone = JSON.parse(JSON.stringify(appState.copiedCard));
+      clone.id = 'card-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5);
+      // Offset slightly so pasting onto the same slide doesn't hide the original
+      clone.x = Math.min(900, (clone.x || 40) + 24);
+      clone.y = Math.min(600, (clone.y || 40) + 24);
+
+      if (!Array.isArray(sl.cards)) sl.cards = [];
+      sl.cards.push(clone);
+      appState.selectedCardId = clone.id;
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+      showToast(`Pasted "${clone.title || clone.type}" onto Slide ${appState.activeSlideIndex + 1}`);
+      return true;
+    }
+
+
+    //for card layering
+    function moveCardLayer(slide, cardId, delta) {
+      if (!slide || !Array.isArray(slide.cards)) return;
+      const idx = slide.cards.findIndex(c => c.id === cardId);
+      const nextIdx = idx + delta;
+      if (idx === -1 || nextIdx < 0 || nextIdx >= slide.cards.length) return;
+      const [moved] = slide.cards.splice(idx, 1);
+      slide.cards.splice(nextIdx, 0, moved);
+      appState.selectedCardId = cardId;
+      saveNotebookToLocalStorage();
+      renderActivePageSlides();
+      showToast(delta > 0 ? 'Brought card forward' : 'Sent card backward');
+    }
+
     function createCardElement(card, slide) {
       const el = document.createElement('div');
       const isSelected = appState.selectedCardId === card.id;
@@ -2604,6 +2695,34 @@
           });
         }
       });
+
+      const makeLayerBtns = (btnClass) => {
+      const idx = (slide.cards || []).findIndex(c => c.id === card.id);
+
+      const downBtn = document.createElement('button');
+      downBtn.type = 'button';
+      downBtn.className = `${btnClass} ${idx <= 0 ? 'opacity-35 cursor-not-allowed' : ''}`;
+      downBtn.textContent = '↓';
+      downBtn.title = 'Send Backward (Lower Layer)';
+      downBtn.disabled = idx <= 0;
+      downBtn.onclick = (e) => {
+        e.stopPropagation();
+        moveCardLayer(slide, card.id, -1);
+      };
+
+      const upBtn = document.createElement('button');
+      upBtn.type = 'button';
+      upBtn.className = `${btnClass} ${idx >= (slide.cards || []).length - 1 ? 'opacity-35 cursor-not-allowed' : ''}`;
+      upBtn.textContent = '↑';
+      upBtn.title = 'Bring Forward (Raise Layer)';
+      upBtn.disabled = idx >= (slide.cards || []).length - 1;
+      upBtn.onclick = (e) => {
+        e.stopPropagation();
+        moveCardLayer(slide, card.id, 1);
+      };
+
+      return [downBtn, upBtn];
+    };
 
       if (card.type === 'image') {
         const pill = document.createElement('div');
@@ -2642,6 +2761,8 @@
           e.stopPropagation();
           deleteCardFromSlide(slide, card.id);
         };
+        makeLayerBtns('px-1.5 py-0.5 rounded-full text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer')
+      .forEach(b => pill.appendChild(b));
         pill.appendChild(delBtn);
         el.appendChild(pill);
 
@@ -2840,6 +2961,8 @@
         e.stopPropagation();
         deleteCardFromSlide(slide, card.id);
       };
+      makeLayerBtns('px-1.5 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer')
+    .forEach(b => actions.appendChild(b));
       actions.appendChild(delBtn);
 
       header.appendChild(actions);
@@ -3966,9 +4089,37 @@
       }
     }
 
+    // function togglePresentationInk() {
+    //   appState.presentationInkActive = !appState.presentationInkActive;
+    //   if (appState.presentationInkActive && !['pen', 'highlighter', 'eraser'].includes(appState.tool)) {
+    //     appState.tool = 'pen';
+    //   }
+    //   const btn = document.getElementById('presenter-ink-toggle-btn');
+    //   const palette = document.getElementById('presentation-ink-palette');
+    //   if (btn) {
+    //     btn.style.backgroundColor = appState.presentationInkActive ? '#800000' : '';
+    //   }
+    //   if (palette) {
+    //     palette.classList.toggle('palette-open', appState.presentationInkActive);
+    //   }
+    //   document.querySelectorAll('.ink-svg-layer').forEach(svg => {
+    //     svg.classList.toggle('ink-active', appState.presentationInkActive);
+    //   });
+    // }
+    //
+    // function setPresentationInkTool(toolName) {
+    //   appState.tool = toolName;
+    //   appState.presentationInkActive = true;
+    //   ['pen', 'highlighter', 'eraser'].forEach(t => {
+    //     const b = document.getElementById(`pres-tool-${t}`);
+    //     if (b) b.classList.toggle('active-tool', t === toolName);
+    //   });
+    //   document.querySelectorAll('.ink-svg-layer').forEach(svg => svg.classList.add('ink-active'));
+    // }
     function togglePresentationInk() {
       appState.presentationInkActive = !appState.presentationInkActive;
-      if (appState.presentationInkActive && !['pen', 'highlighter', 'eraser'].includes(appState.tool)) {
+      appState.lassoSelection = null;
+      if (appState.presentationInkActive && !['pen', 'highlighter', 'eraser', 'lasso'].includes(appState.tool)) {
         appState.tool = 'pen';
       }
       const btn = document.getElementById('presenter-ink-toggle-btn');
@@ -3979,6 +4130,9 @@
       if (palette) {
         palette.classList.toggle('palette-open', appState.presentationInkActive);
       }
+      if (appState.presentationInkActive) {
+        setPresentationInkTool(appState.tool);
+      }
       document.querySelectorAll('.ink-svg-layer').forEach(svg => {
         svg.classList.toggle('ink-active', appState.presentationInkActive);
       });
@@ -3986,8 +4140,9 @@
 
     function setPresentationInkTool(toolName) {
       appState.tool = toolName;
+      appState.lassoSelection = null;
       appState.presentationInkActive = true;
-      ['pen', 'highlighter', 'eraser'].forEach(t => {
+      ['pen', 'highlighter', 'eraser', 'lasso'].forEach(t => {
         const b = document.getElementById(`pres-tool-${t}`);
         if (b) b.classList.toggle('active-tool', t === toolName);
       });
@@ -6060,6 +6215,14 @@ json.dumps({
        ----------------------------------------------------------------------- */
     function setupGlobalPasteAndKeyboardShortcuts() {
       window.addEventListener('paste', (e) => {
+
+      // Check for image files first (existing code); if none and a card is copied (and not typing), paste the card:
+      const activeTag = (document.activeElement && document.activeElement.tagName) || '';
+      if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) && appState.copiedCard) {
+        e.preventDefault();
+        pasteCopiedCardToActiveSlide();
+        return;
+      }
         if (!e.clipboardData || !e.clipboardData.items) return;
         for (const item of e.clipboardData.items) {
           if (item.type && item.type.startsWith('image/')) {
@@ -6099,7 +6262,14 @@ json.dumps({
         } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
           e.preventDefault();
           redoStroke();
-        } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+        const selText = window.getSelection ? window.getSelection().toString() : '';
+        if (!selText && appState.selectedCardId) {
+          e.preventDefault();
+          copySelectedCard();
+        }
+        else if (e.key === 'Delete' || e.key === 'Backspace') {
           if (appState.selectedCardId) {
             const pg = getActivePage();
             if (pg) {
