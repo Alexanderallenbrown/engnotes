@@ -6213,88 +6213,88 @@ json.dumps({
     /* -----------------------------------------------------------------------
        15. GLOBAL CLIPBOARD PASTE, KEYBOARD SHORTCUTS & UTILITIES
        ----------------------------------------------------------------------- */
-    function setupGlobalPasteAndKeyboardShortcuts() {
-      window.addEventListener('paste', (e) => {
+       function setupGlobalPasteAndKeyboardShortcuts() {
+         window.addEventListener('paste', (e) => {
+           if (e.clipboardData && e.clipboardData.items) {
+             for (const item of e.clipboardData.items) {
+               if (item.type && item.type.startsWith('image/')) {
+                 const file = item.getAsFile();
+                 if (file) {
+                   e.preventDefault();
+                   readImageFileAndInsertCard(file);
+                   return;
+                 }
+               }
+             }
+           }
 
-      // Check for image files first (existing code); if none and a card is copied (and not typing), paste the card:
-      const activeTag = (document.activeElement && document.activeElement.tagName) || '';
-      if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) && appState.copiedCard) {
-        e.preventDefault();
-        pasteCopiedCardToActiveSlide();
-        return;
-      }
-        if (!e.clipboardData || !e.clipboardData.items) return;
-        for (const item of e.clipboardData.items) {
-          if (item.type && item.type.startsWith('image/')) {
-            const file = item.getAsFile();
-            if (file) {
-              e.preventDefault();
-              readImageFileAndInsertCard(file);
-              return;
-            }
-          }
-        }
-      });
+           const activeTag = (document.activeElement && document.activeElement.tagName) || '';
+           if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(activeTag) && appState.copiedCard) {
+             e.preventDefault();
+             pasteCopiedCardToActiveSlide();
+           }
+         });
 
-      window.addEventListener('keydown', (e) => {
-        const tag = (e.target && e.target.tagName) || '';
-        const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
+         window.addEventListener('keydown', (e) => {
+           const tag = (e.target && e.target.tagName) || '';
+           const isTyping = ['INPUT', 'TEXTAREA', 'SELECT'].includes(tag);
 
-        if (appState.presentationMode) {
-          if (e.key === 'Escape') {
-            e.preventDefault();
-            exitPresentationMode();
-          } else if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
-            e.preventDefault();
-            stepPresentationSlide(1);
-          } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-            e.preventDefault();
-            stepPresentationSlide(-1);
-          }
-          return;
-        }
+           if (appState.presentationMode) {
+             if (e.key === 'Escape') {
+               e.preventDefault();
+               exitPresentationMode();
+             } else if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+               e.preventDefault();
+               stepPresentationSlide(1);
+             } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+               e.preventDefault();
+               stepPresentationSlide(-1);
+             }
+             return;
+           }
 
-        if (isTyping) return;
+           if (isTyping) return;
 
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-          e.preventDefault();
-          undoStroke();
-        } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
-          e.preventDefault();
-          redoStroke();
-        }
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
-        const selText = window.getSelection ? window.getSelection().toString() : '';
-        if (!selText && appState.selectedCardId) {
-          e.preventDefault();
-          copySelectedCard();
-        }
-        else if (e.key === 'Delete' || e.key === 'Backspace') {
-          if (appState.selectedCardId) {
-            const pg = getActivePage();
-            if (pg) {
-              pg.slides.forEach(sl => deleteCardFromSlide(sl, appState.selectedCardId));
-            }
-          }
-        } else if (e.key.toLowerCase() === 'v') {
-          setTool('select');
-        } else if (e.key.toLowerCase() === 'p') {
-          setTool('pen');
-        } else if (e.key.toLowerCase() === 'h') {
-          setTool('highlighter');
-        } else if (e.key.toLowerCase() === 'e') {
-          setTool('eraser');
-        } else if (e.key.toLowerCase() === 'l') {
-          setTool('lasso');
-        }
-      });
+           if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+             e.preventDefault();
+             undoStroke();
+           } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+             e.preventDefault();
+             redoStroke();
+           } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') {
+             const selText = window.getSelection ? window.getSelection().toString() : '';
+             if (!selText && appState.selectedCardId) {
+               e.preventDefault();
+               copySelectedCard();
+             }
+           } else if (e.key === 'Delete' || e.key === 'Backspace') {
+             if (appState.selectedCardId) {
+               const pg = getActivePage();
+               if (pg) {
+                 pg.slides.forEach(sl => deleteCardFromSlide(sl, appState.selectedCardId));
+               }
+             }
+           } else if (e.key.toLowerCase() === 'v') {
+             setTool('select');
+           } else if (e.key.toLowerCase() === 'p') {
+             setTool('pen');
+           } else if (e.key.toLowerCase() === 'h') {
+             setTool('highlighter');
+           } else if (e.key.toLowerCase() === 'e') {
+             setTool('eraser');
+           } else if (e.key.toLowerCase() === 'l') {
+             setTool('lasso');
+           }
+         });
 
-      document.addEventListener('fullscreenchange', () => {
-        if (!document.fullscreenElement && appState.presentationMode) {
-          exitPresentationMode();
-        }
-      });
-    }
+         document.addEventListener('fullscreenchange', () => {
+           if (!document.fullscreenElement && appState.presentationMode) {
+             exitPresentationMode();
+           }
+         });
+       }
+
+
 
     function openModal(id) {
       const m = document.getElementById(id);
