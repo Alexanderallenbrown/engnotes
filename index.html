@@ -187,7 +187,6 @@
     .note-card.selected-card {
       border: 2px solid var(--laf-maroon) !important;
       box-shadow: 0 10px 26px rgba(128, 0, 0, 0.16) !important;
-      z-index: 25 !important;
     }
 
     /* Seamless Borderless Image Card */
@@ -2586,8 +2585,9 @@
         // Cards Layer
         const cardsLayer = document.createElement('div');
         cardsLayer.className = 'cards-layer';
-        (slide.cards || []).forEach(card => {
-          const cardEl = createCardElement(card, slide);
+        (slide.cards || []).forEach((card, cardIdx) => {
+          card.zIndex = cardIdx + 1;
+          const cardEl = createCardElement(card, slide, cardIdx);
           cardsLayer.appendChild(cardEl);
         });
         sheet.appendChild(cardsLayer);
@@ -2677,15 +2677,16 @@
       showToast(delta > 0 ? 'Brought card forward' : 'Sent card backward');
     }
 
-    function createCardElement(card, slide) {
-      const el = document.createElement('div');
-      const isSelected = appState.selectedCardId === card.id;
-      el.className = `note-card card-${card.type} ${isSelected ? 'selected-card' : ''}`;
-      el.dataset.cardId = card.id;
-      el.style.left = (card.x || 40) + 'px';
-      el.style.top = (card.y || 40) + 'px';
-      el.style.width = (card.w || 360) + 'px';
-      el.style.height = (card.h || 220) + 'px';
+    function createCardElement(card, slide, cardIdx = 0) {
+          const el = document.createElement('div');
+          const isSelected = appState.selectedCardId === card.id;
+          el.className = `note-card card-${card.type} ${isSelected ? 'selected-card' : ''}`;
+          el.dataset.cardId = card.id;
+          el.style.left = (card.x || 40) + 'px';
+          el.style.top = (card.y || 40) + 'px';
+          el.style.width = (card.w || 360) + 'px';
+          el.style.height = (card.h || 220) + 'px';
+          el.style.zIndex = String(10 + cardIdx);
 
       el.addEventListener('pointerdown', (e) => {
         if (isInkToolActive() || appState.isPinching) return;
@@ -5818,13 +5819,14 @@ json.dumps({
 
         const cardsLayer = document.createElement('div');
         cardsLayer.className = 'cards-layer';
-        (slide.cards || []).forEach(card => {
+        (slide.cards || []).forEach((card, cardIdx) => {
           const cloneCard = document.createElement('div');
           cloneCard.className = `note-card card-${card.type}`;
           cloneCard.style.left = (card.x || 40) + 'px';
           cloneCard.style.top = (card.y || 40) + 'px';
           cloneCard.style.width = (card.w || 360) + 'px';
           cloneCard.style.height = (card.h || 220) + 'px';
+          cloneCard.style.zIndex = String(10 + cardIdx);
 
           const body = document.createElement('div');
           body.className = 'card-body flex flex-col';
