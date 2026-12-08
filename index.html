@@ -720,18 +720,18 @@
   <header id="top-navbar" class="h-[52px] bg-black border-b border-black-300 px-3 flex items-center justify-between gap-2 z-50 relative select-none">
     <!-- Left: Drawer Toggle, Brand & Breadcrumb -->
     <div class="flex items-center gap-2 min-w-0">
-      <button type="button" onclick="toggleNotebookDrawer()" class="px-2.5 py-1.5 rounded-lg bg-black-100 hover:bg-black-200 text-slate-800 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0" title="Toggle Course Notebook Drawer">
+      <button type="button" onclick="toggleNotebookDrawer()" class="px-2.5 py-1.5 rounded-lg bg-black-100 hover:bg-black-200 text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0" title="Toggle Course Notebook Drawer">
         <span>☰</span>
         <span class="hidden sm:inline">Notebook</span>
       </button>
 
       <div class="flex items-center gap-1.5 shrink-0">
         <span class="w-6 h-6 rounded-lg text-slate font-extrabold text-xs flex items-center justify-center shadow-2xs" style="background-color:#800000;">E</span>
-        <span class="font-extrabold text-sm tracking-tight text-slate-900 hidden md:inline">SmartSession</span>
+        <span class="font-extrabold text-sm tracking-tight text-slate-200 hidden md:inline">SmartSession</span>
       </div>
 
       <span class="text-slate-300 hidden md:inline">/</span>
-      <span id="breadcrumb-label" class="text-xs font-semibold text-slate-600 truncate max-w-[160px] sm:max-w-[260px]">Session 0</span>
+      <span id="breadcrumb-label" class="text-xs font-semibold text-slate-400 truncate max-w-[160px] sm:max-w-[260px]">Session 0</span>
     </div>
 
     <!-- Center: Slide Format (16:9 / A4), Visibility & Engineering Paper Grid -->
@@ -742,27 +742,27 @@
 
       <div class="flex items-center bg-black-100 p-0.5 rounded-lg border border-black-200 text-[11px] font-bold">
         <button id="fmt-16-9-btn" type="button" onclick="setActiveSlideFormat('16:9')" class="px-2.5 py-1 rounded-md bg-black text-[#800000] shadow-2xs transition cursor-pointer" title="16:9 Widescreen Lecture Slide">16:9</button>
-        <button id="fmt-a4-btn" type="button" onclick="setActiveSlideFormat('a4')" class="px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer" title="A4 Portrait Worksheet">A4</button>
+        <button id="fmt-a4-btn" type="button" onclick="setActiveSlideFormat('a4')" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-slate-200 transition cursor-pointer" title="A4 Portrait Worksheet">A4</button>
       </div>
 
-      <button id="grid-cycle-btn" type="button" onclick="cycleActiveSlideGrid()" class="px-2.5 py-1 rounded-lg bg-black-100 hover:bg-black-200 border border-black-200 text-slate-700 text-[11px] font-bold cursor-pointer hidden sm:inline-flex" title="Cycle Engineering Paper Background">
+      <button id="grid-cycle-btn" type="button" onclick="cycleActiveSlideGrid()" class="px-2.5 py-1 rounded-lg bg-black-100 hover:bg-black-200 border border-black-200 text-slate-300 text-[11px] font-bold cursor-pointer hidden sm:inline-flex" title="Cycle Engineering Paper Background">
         ⠿ Dots
       </button>
 
-      <button id="stylus-only-btn" type="button" onclick="togglePenOnlyMode()" class="px-2.5 py-1 rounded-lg bg-black-100 hover:bg-black-200 border border-black-200 text-slate-700 text-[11px] font-bold cursor-pointer hidden lg:inline-flex" title="Active Stylus Only Mode (Palm Rejection)">
+      <button id="stylus-only-btn" type="button" onclick="togglePenOnlyMode()" class="px-2.5 py-1 rounded-lg bg-black-100 hover:bg-black-200 border border-black-200 text-slate-300 text-[11px] font-bold cursor-pointer hidden lg:inline-flex" title="Active Stylus Only Mode (Palm Rejection)">
         ✒ Stylus Only
       </button>
     </div>
 
     <!-- Right: Storage Indicator, Publish, PDF & Present -->
     <div class="flex items-center gap-1.5 shrink-0">
-      <span id="storage-status-label" class="text-[10px] font-medium text-slate-400 hidden xl:inline mr-1">IndexedDB Ready</span>
+      <span id="storage-status-label" class="text-[10px] font-medium text-slate-200 hidden xl:inline mr-1">IndexedDB Ready</span>
 
-      <button type="button" onclick="openSyncModal()" class="px-2.5 py-1.5 rounded-lg bg-black-100 hover:bg-black-200 text-slate-800 text-xs font-bold cursor-pointer" title="GitHub Pages Dual-Repository Manifest Sync">
+      <button type="button" onclick="openSyncModal()" class="px-2.5 py-1.5 rounded-lg bg-black-100 hover:bg-black-200 text-slate-200 text-xs font-bold cursor-pointer" title="GitHub Pages Dual-Repository Manifest Sync">
         ☁ Sync
       </button>
 
-      <button type="button" onclick="exportToPDF()" class="px-2.5 py-1.5 rounded-lg bg-black-100 hover:bg-black-200 text-slate-800 text-xs font-bold cursor-pointer hidden sm:inline-flex" title="Export Entire Active Slide Deck to Vector PDF">
+      <button type="button" onclick="exportToPDF()" class="px-2.5 py-1.5 rounded-lg bg-black-100 hover:bg-black-200 text-slate-200 text-xs font-bold cursor-pointer hidden sm:inline-flex" title="Export Entire Active Slide Deck to Vector PDF">
         PDF
       </button>
 
@@ -780,13 +780,13 @@
     <div class="p-3 border-b border-black-200 bg-black-50 space-y-2">
       <div class="flex items-center justify-between gap-2">
         <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#800000]">Session Notes</span>
-        <button type="button" onclick="toggleNotebookDrawer()" class="text-slate-400 hover:text-slate-700 text-xs font-bold px-1.5 py-0.5 rounded hover:bg-black-200 cursor-pointer" title="Close Drawer">✕</button>
+        <button type="button" onclick="toggleNotebookDrawer()" class="text-slate-200 hover:text-slate-200 text-xs font-bold px-1.5 py-0.5 rounded hover:bg-black-200 cursor-pointer" title="Close Drawer">✕</button>
       </div>
-      <input id="course-title-input" type="text" value="ENGR 000 — Made Up Engineering Course" onchange="updateCourseTitle(this.value)" class="w-full rounded-lg border border-black-300 bg-black px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-[#800000]" />
+      <input id="course-title-input" type="text" value="ENGR 000 — Made Up Engineering Course" onchange="updateCourseTitle(this.value)" class="w-full rounded-lg border border-black-300 bg-black px-2.5 py-1.5 text-xs font-bold text-slate-200 focus:outline-none focus:border-[#800000]" />
       <div class="flex items-center gap-1.5">
         <button type="button" onclick="addNewSection()" class="flex-1 py-1.5 rounded-lg text-slate text-[11px] font-bold shadow-2xs cursor-pointer" style="background-color:#800000;">+ New Session</button>
-        <button type="button" onclick="exportFullNotebookJson()" class="px-2.5 py-1.5 rounded-lg bg-black-200 hover:bg-black-300 text-slate-800 text-[11px] font-bold cursor-pointer" title="Export Full Backup JSON (Includes Private Instructor Pages)">↓ JSON</button>
-        <button type="button" onclick="document.getElementById('import-json-input').click()" class="px-2.5 py-1.5 rounded-lg bg-black-200 hover:bg-black-300 text-slate-800 text-[11px] font-bold cursor-pointer" title="Import Full Backup JSON">↑ JSON</button>
+        <button type="button" onclick="exportFullNotebookJson()" class="px-2.5 py-1.5 rounded-lg bg-black-200 hover:bg-black-300 text-slate-200 text-[11px] font-bold cursor-pointer" title="Export Full Backup JSON (Includes Private Instructor Pages)">↓ JSON</button>
+        <button type="button" onclick="document.getElementById('import-json-input').click()" class="px-2.5 py-1.5 rounded-lg bg-black-200 hover:bg-black-300 text-slate-200 text-[11px] font-bold cursor-pointer" title="Import Full Backup JSON">↑ JSON</button>
       </div>
     </div>
 
@@ -911,16 +911,16 @@
     <div class="bg-black rounded-2xl shadow-2xl border border-black-200 w-full max-w-2xl overflow-hidden flex flex-col">
       <div class="px-5 py-3.5 border-b border-black-200 flex items-center justify-between bg-black-50">
         <div>
-          <h3 class="font-bold text-slate-900 text-sm">Edit Markdown &amp; MathJax LaTeX Card</h3>
-          <p class="text-[11px] text-slate-500">Supports GitHub-Flavored Markdown, tables, inline <code>$...$</code> and display <code>$$...$$</code> equations</p>
+          <h3 class="font-bold text-slate-200 text-sm">Edit Markdown &amp; MathJax LaTeX Card</h3>
+          <p class="text-[11px] text-slate-400">Supports GitHub-Flavored Markdown, tables, inline <code>$...$</code> and display <code>$$...$$</code> equations</p>
         </div>
-        <button type="button" onclick="closeModal('markdown-modal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer">✕</button>
+        <button type="button" onclick="closeModal('markdown-modal')" class="text-slate-200 hover:text-slate-200 font-bold text-lg cursor-pointer">✕</button>
       </div>
       <div class="p-4">
-        <textarea id="markdown-modal-textarea" rows="12" class="w-full rounded-xl border border-black-300 p-3 font-mono text-xs text-slate-900 focus:outline-none focus:border-[#800000]" placeholder="# Heading&#10;&#10;Write Markdown or LaTeX equations such as $F = ma$..."></textarea>
+        <textarea id="markdown-modal-textarea" rows="12" class="w-full rounded-xl border border-black-300 p-3 font-mono text-xs text-slate-200 focus:outline-none focus:border-[#800000]" placeholder="# Heading&#10;&#10;Write Markdown or LaTeX equations such as $F = ma$..."></textarea>
       </div>
       <div class="px-5 py-3 border-t border-black-200 bg-black-50 flex justify-end gap-2">
-        <button type="button" onclick="closeModal('markdown-modal')" class="px-4 py-1.5 rounded-lg border border-black-300 text-xs font-semibold text-slate-700 hover:bg-black-100 cursor-pointer">Cancel</button>
+        <button type="button" onclick="closeModal('markdown-modal')" class="px-4 py-1.5 rounded-lg border border-black-300 text-xs font-semibold text-slate-200 hover:bg-black-100 cursor-pointer">Cancel</button>
         <button type="button" onclick="saveMarkdownModal()" class="px-4 py-1.5 rounded-lg text-slate text-xs font-bold cursor-pointer" style="background-color:#800000;">Save Card</button>
       </div>
     </div>
@@ -930,25 +930,25 @@
   <div id="iframe-modal" class="modal-backdrop fixed inset-0 bg-black-900/50 backdrop-blur-xs z-[100] hidden items-center justify-center p-4">
     <div class="bg-black rounded-2xl shadow-2xl border border-black-200 w-full max-w-lg overflow-hidden">
       <div class="px-5 py-3.5 border-b border-black-200 flex items-center justify-between bg-black-50">
-        <h3 class="font-bold text-slate-900 text-sm">Embed Interactive Simulator / Web App</h3>
-        <button type="button" onclick="closeModal('iframe-modal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer">✕</button>
+        <h3 class="font-bold text-slate-200 text-sm">Embed Interactive Simulator / Web App</h3>
+        <button type="button" onclick="closeModal('iframe-modal')" class="text-slate-400 hover:text-slate-200 font-bold text-lg cursor-pointer">✕</button>
       </div>
       <div class="p-4 space-y-3 text-xs">
         <div>
-          <label class="block font-semibold text-slate-700 mb-1">Course Simulator Presets</label>
+          <label class="block font-semibold text-slate-200 mb-1">Course Simulator Presets</label>
           <div id="iframe-preset-buttons" class="flex flex-wrap gap-1.5"></div>
         </div>
         <div>
-          <label class="block font-semibold text-slate-700 mb-1">Card Title</label>
+          <label class="block font-semibold text-slate-200 mb-1">Card Title</label>
           <input id="iframe-title-input" type="text" placeholder="e.g., Planar Kinematics Workbench" class="w-full rounded-lg border border-black-300 px-3 py-2 text-xs focus:outline-none focus:border-[#800000]" />
         </div>
         <div>
-          <label class="block font-semibold text-slate-700 mb-1">Embed URL (HTTPS)</label>
+          <label class="block font-semibold text-slate-200 mb-1">Embed URL (HTTPS)</label>
           <input id="iframe-url-input" type="url" placeholder="https://..." class="w-full rounded-lg border border-black-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#800000]" />
         </div>
       </div>
       <div class="px-5 py-3 border-t border-black-200 bg-black-50 flex justify-end gap-2">
-        <button type="button" onclick="closeModal('iframe-modal')" class="px-4 py-1.5 rounded-lg border border-black-300 text-xs font-semibold text-slate-700 hover:bg-black-100 cursor-pointer">Cancel</button>
+        <button type="button" onclick="closeModal('iframe-modal')" class="px-4 py-1.5 rounded-lg border border-black-300 text-xs font-semibold text-slate-200 hover:bg-black-100 cursor-pointer">Cancel</button>
         <button type="button" onclick="insertIframeCardFromModal()" class="px-4 py-1.5 rounded-lg text-slate text-xs font-bold cursor-pointer" style="background-color:#800000;">Embed Simulator</button>
       </div>
     </div>
@@ -958,30 +958,30 @@
   <div id="youtube-modal" class="modal-backdrop fixed inset-0 bg-black-900/50 backdrop-blur-xs z-[100] hidden items-center justify-center p-4">
     <div class="bg-black rounded-2xl shadow-2xl border border-black-200 w-full max-w-md overflow-hidden">
       <div class="px-5 py-3.5 border-b border-black-200 flex items-center justify-between bg-black-50">
-        <h3 class="font-bold text-slate-900 text-sm flex items-center gap-1.5">
+        <h3 class="font-bold text-slate-200 text-sm flex items-center gap-1.5">
           <span class="inline-flex items-center justify-center w-5 h-5 rounded bg-red-600 text-slate text-[10px]">▶</span>
           <span>Embed YouTube Video</span>
         </h3>
-        <button type="button" onclick="closeModal('youtube-modal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer">✕</button>
+        <button type="button" onclick="closeModal('youtube-modal')" class="text-slate-400 hover:text-slate-200 font-bold text-lg cursor-pointer">✕</button>
       </div>
       <div class="p-4 space-y-3 text-xs">
         <div>
-          <label class="block font-semibold text-slate-700 mb-1">YouTube Video ID (or full YouTube URL)</label>
+          <label class="block font-semibold text-slate-200 mb-1">YouTube Video ID (or full YouTube URL)</label>
           <input id="yt-video-id-input" type="text" placeholder="e.g., dQw4w9WgXcQ or https://youtu.be/dQw4w9WgXcQ" class="w-full rounded-lg border border-black-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#800000]" />
         </div>
         <div class="grid grid-cols-3 gap-2">
           <div class="col-span-2">
-            <label class="block font-semibold text-slate-700 mb-1">Card Title (Optional)</label>
+            <label class="block font-semibold text-slate-200 mb-1">Card Title (Optional)</label>
             <input id="yt-title-input" type="text" placeholder="e.g., Lecture Demo Video" class="w-full rounded-lg border border-black-300 px-3 py-2 text-xs focus:outline-none focus:border-[#800000]" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">Start (sec)</label>
+            <label class="block font-semibold text-slate-200 mb-1">Start (sec)</label>
             <input id="yt-start-input" type="number" min="0" placeholder="0" class="w-full rounded-lg border border-black-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#800000]" />
           </div>
         </div>
       </div>
       <div class="px-5 py-3 border-t border-black-200 bg-black-50 flex justify-end gap-2">
-        <button type="button" onclick="closeModal('youtube-modal')" class="px-4 py-1.5 rounded-lg border border-black-300 text-xs font-semibold text-slate-700 hover:bg-black-100 cursor-pointer">Cancel</button>
+        <button type="button" onclick="closeModal('youtube-modal')" class="px-4 py-1.5 rounded-lg border border-black-300 text-xs font-semibold text-slate-200 hover:bg-black-100 cursor-pointer">Cancel</button>
         <button type="button" onclick="insertYouTubeCardFromModal()" class="px-4 py-1.5 rounded-lg text-slate text-xs font-bold cursor-pointer" style="background-color:#800000;">Embed Video</button>
       </div>
     </div>
@@ -992,35 +992,35 @@
     <div class="bg-black rounded-2xl shadow-2xl border border-black-200 w-full max-w-4xl overflow-hidden flex flex-col max-h-[92vh]">
       <div class="px-5 py-3.5 border-b border-black-200 flex items-center justify-between bg-black-50 shrink-0">
         <div>
-          <h3 id="svg-modal-title" class="font-bold text-slate-900 text-sm">Interactive Engineering Vector SVG Studio</h3>
+          <h3 id="svg-modal-title" class="font-bold text-slate-200 text-sm">Interactive Engineering Vector SVG Studio</h3>
           <p class="text-[11px] text-slate-500">Add engineering primitives, drag shapes to reposition, customize colors/labels, or start from a template</p>
         </div>
-        <button type="button" onclick="closeModal('svg-modal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer">✕</button>
+        <button type="button" onclick="closeModal('svg-modal')" class="text-slate-400 hover:text-slate-200 font-bold text-lg cursor-pointer">✕</button>
       </div>
 
       <!-- Studio Primitive Toolbar -->
       <div class="px-4 py-2 bg-black-100 border-b border-black-200 flex flex-wrap items-center gap-1.5 text-[11px] shrink-0">
         <span class="font-bold text-slate-600 mr-1">Mech:</span>
-        <button type="button" onclick="addSvgPrimitive('arrow')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">↗ Vector</button>
-        <button type="button" onclick="addSvgPrimitive('line')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">╱ Line</button>
-        <button type="button" onclick="addSvgPrimitive('arc')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">⌒ Arc</button>
-        <button type="button" onclick="addSvgPrimitive('spring')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">⌇ Spring</button>
-        <button type="button" onclick="addSvgPrimitive('damper')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">⫿ Damper</button>
-        <button type="button" onclick="addSvgPrimitive('rect')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">▭ Box</button>
-        <button type="button" onclick="addSvgPrimitive('circle')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">◯ Circle</button>
-        <button type="button" onclick="addSvgPrimitive('pin')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">△ Pin</button>
-        <button type="button" onclick="addSvgPrimitive('roller')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">◬ Roller</button>
-        <button type="button" onclick="addSvgPrimitive('text')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">T Label</button>
+        <button type="button" onclick="addSvgPrimitive('arrow')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">↗ Vector</button>
+        <button type="button" onclick="addSvgPrimitive('line')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">╱ Line</button>
+        <button type="button" onclick="addSvgPrimitive('arc')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">⌒ Arc</button>
+        <button type="button" onclick="addSvgPrimitive('spring')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">⌇ Spring</button>
+        <button type="button" onclick="addSvgPrimitive('damper')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">⫿ Damper</button>
+        <button type="button" onclick="addSvgPrimitive('rect')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">▭ Box</button>
+        <button type="button" onclick="addSvgPrimitive('circle')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">◯ Circle</button>
+        <button type="button" onclick="addSvgPrimitive('pin')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">△ Pin</button>
+        <button type="button" onclick="addSvgPrimitive('roller')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">◬ Roller</button>
+        <button type="button" onclick="addSvgPrimitive('text')" class="px-2 py-1 rounded bg-black hover:bg-red-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">T Label</button>
 
         <span class="font-bold text-slate-600 ml-1.5 mr-0.5">Elec:</span>
-        <button type="button" onclick="addSvgPrimitive('resistor')" class="px-2 py-1 rounded bg-black hover:bg-blue-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">∿ R</button>
-        <button type="button" onclick="addSvgPrimitive('capacitor')" class="px-2 py-1 rounded bg-black hover:bg-blue-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">⊣⊢ C</button>
-        <button type="button" onclick="addSvgPrimitive('inductor')" class="px-2 py-1 rounded bg-black hover:bg-blue-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">⏆ L</button>
-        <button type="button" onclick="addSvgPrimitive('vsource')" class="px-2 py-1 rounded bg-black hover:bg-blue-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">⊕ V</button>
-        <button type="button" onclick="addSvgPrimitive('ground')" class="px-2 py-1 rounded bg-black hover:bg-blue-50 border border-black-300 font-semibold text-slate-800 cursor-pointer">⏚ GND</button>
+        <button type="button" onclick="addSvgPrimitive('resistor')" class="px-2 py-1 rounded bg-black hover:bg-blue-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">∿ R</button>
+        <button type="button" onclick="addSvgPrimitive('capacitor')" class="px-2 py-1 rounded bg-black hover:bg-blue-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">⊣⊢ C</button>
+        <button type="button" onclick="addSvgPrimitive('inductor')" class="px-2 py-1 rounded bg-black hover:bg-blue-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">⏆ L</button>
+        <button type="button" onclick="addSvgPrimitive('vsource')" class="px-2 py-1 rounded bg-black hover:bg-blue-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">⊕ V</button>
+        <button type="button" onclick="addSvgPrimitive('ground')" class="px-2 py-1 rounded bg-black hover:bg-blue-50 border border-black-300 font-semibold text-slate-200 cursor-pointer">⏚ GND</button>
 
         <div class="ml-auto flex items-center gap-1.5">
-          <select id="svg-template-select" onchange="loadSvgTemplateIntoStudio(this.value)" class="rounded-lg border border-black-300 bg-black px-2 py-1 text-[11px] font-semibold text-slate-700">
+          <select id="svg-template-select" onchange="loadSvgTemplateIntoStudio(this.value)" class="rounded-lg border border-black-300 bg-black px-2 py-1 text-[11px] font-semibold text-slate-200">
             <option value="">Load Template...</option>
             <option value="fbd-beam">Simply Supported Beam (FBD)</option>
             <option value="spring-mass-damper">Mass-Spring-Damper System</option>
@@ -1047,16 +1047,16 @@
             <span>Drag shape body to move • Drag amber control points to resize/rotate endpoints</span>
             <button type="button" onclick="toggleSvgRawSourceEditor()" class="text-[#800000] font-semibold hover:underline cursor-pointer">Toggle Raw SVG Code</button>
           </div>
-          <textarea id="svg-raw-code-textarea" rows="5" oninput="syncStudioFromRawSvg(this.value)" class="hidden w-full mt-2 rounded-lg border border-black-300 p-2 font-mono text-[11px] text-slate-800 bg-black"></textarea>
+          <textarea id="svg-raw-code-textarea" rows="5" oninput="syncStudioFromRawSvg(this.value)" class="hidden w-full mt-2 rounded-lg border border-black-300 p-2 font-mono text-[11px] text-slate-200 bg-black"></textarea>
         </div>
 
         <!-- Selected Element Inspector -->
         <div class="p-4 bg-black overflow-y-auto space-y-3 text-xs">
-          <div class="font-bold text-slate-800 border-b border-black-100 pb-1.5 flex items-center justify-between gap-1">
+          <div class="font-bold text-slate-200 border-b border-black-100 pb-1.5 flex items-center justify-between gap-1">
             <span>Element Properties</span>
             <div id="svg-layer-actions" class="hidden flex items-center gap-1">
-              <button type="button" onclick="moveSelectedSvgElement(1)" class="px-1.5 py-0.5 rounded bg-black-100 text-slate-700 hover:bg-black-200 text-[10px] font-bold cursor-pointer" title="Bring Forward (Raise Layer)">↑ Raise</button>
-              <button type="button" onclick="moveSelectedSvgElement(-1)" class="px-1.5 py-0.5 rounded bg-black-100 text-slate-700 hover:bg-black-200 text-[10px] font-bold cursor-pointer" title="Send Backward (Lower Layer)">↓ Lower</button>
+              <button type="button" onclick="moveSelectedSvgElement(1)" class="px-1.5 py-0.5 rounded bg-black-100 text-slate-200 hover:bg-black-200 text-[10px] font-bold cursor-pointer" title="Bring Forward (Raise Layer)">↑ Raise</button>
+              <button type="button" onclick="moveSelectedSvgElement(-1)" class="px-1.5 py-0.5 rounded bg-black-100 text-slate-200 hover:bg-black-200 text-[10px] font-bold cursor-pointer" title="Send Backward (Lower Layer)">↓ Lower</button>
               <button id="svg-delete-elem-btn" type="button" onclick="deleteSelectedSvgElement()" class="px-1.5 py-0.5 rounded bg-red-50 text-red-700 hover:bg-red-100 text-[10px] font-bold cursor-pointer">Delete</button>
             </div>
           </div>
@@ -1095,7 +1095,7 @@
               <input id="svg-prop-text" type="text" placeholder="e.g., $\theta$ or $F_1 = 100\text{ N}$" oninput="updateSelectedSvgProp('text', this.value)" class="w-full rounded border border-black-300 px-2 py-1 text-xs font-semibold" />
             </div>
             <div id="svg-prop-arc-row" class="hidden">
-              <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+              <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-200 cursor-pointer">
                 <input id="svg-prop-arc-arrow" type="checkbox" onchange="updateSelectedSvgProp('arcArrow', this.checked)" class="accent-[#800000]" />
                 <span>Show Arrowhead on Arc (Angle / Rotation Arc)</span>
               </label>
@@ -1106,7 +1106,7 @@
                 <div class="flex items-center gap-1 mt-0.5">
                   <input id="svg-prop-stroke" type="color" value="#800000" oninput="updateSelectedSvgProp('stroke', this.value)" class="w-7 h-7 rounded border border-black-300 cursor-pointer" />
                   <button type="button" onclick="updateSelectedSvgProp('stroke', '#800000')" class="px-1.5 py-1 rounded bg-black-100 text-[10px] font-bold text-[#800000] cursor-pointer">Maroon</button>
-                  <button type="button" onclick="updateSelectedSvgProp('stroke', '#0f172a')" class="px-1.5 py-1 rounded bg-black-100 text-[10px] font-bold text-slate-900 cursor-pointer">Black</button>
+                  <button type="button" onclick="updateSelectedSvgProp('stroke', '#0f172a')" class="px-1.5 py-1 rounded bg-black-100 text-[10px] font-bold text-slate-200 cursor-pointer">Black</button>
                 </div>
               </div>
               <div>
@@ -1118,7 +1118,7 @@
               <label class="block text-[10px] font-bold text-slate-500 uppercase">Fill Color</label>
               <div class="flex items-center gap-1.5 mt-0.5">
                 <input id="svg-prop-fill" type="color" value="#fdf2f2" oninput="updateSelectedSvgProp('fill', this.value)" class="w-7 h-7 rounded border border-black-300 cursor-pointer" />
-                <button type="button" onclick="updateSelectedSvgProp('fill', 'none')" class="px-2 py-1 rounded bg-black-100 text-[10px] font-semibold text-slate-700 cursor-pointer">Transparent</button>
+                <button type="button" onclick="updateSelectedSvgProp('fill', 'none')" class="px-2 py-1 rounded bg-black-100 text-[10px] font-semibold text-slate-200 cursor-pointer">Transparent</button>
                 <button type="button" onclick="updateSelectedSvgProp('fill', '#fdf2f2')" class="px-2 py-1 rounded bg-red-50 text-[10px] font-semibold text-[#800000] cursor-pointer">Soft Tint</button>
               </div>
             </div>
@@ -1127,7 +1127,7 @@
       </div>
 
       <div class="px-5 py-3 border-t border-black-200 bg-black-50 flex justify-end gap-2 shrink-0">
-        <button type="button" onclick="closeModal('svg-modal')" class="px-4 py-1.5 rounded-lg border border-black-300 text-xs font-semibold text-slate-700 hover:bg-black-100 cursor-pointer">Cancel</button>
+        <button type="button" onclick="closeModal('svg-modal')" class="px-4 py-1.5 rounded-lg border border-black-300 text-xs font-semibold text-slate-200 hover:bg-black-100 cursor-pointer">Cancel</button>
         <button id="svg-modal-save-btn" type="button" onclick="saveSvgStudioToCanvas()" class="px-4 py-1.5 rounded-lg text-slate text-xs font-bold cursor-pointer" style="background-color:#800000;">Insert Diagram</button>
       </div>
     </div>
@@ -1138,21 +1138,21 @@
     <div class="bg-black rounded-2xl shadow-2xl border border-black-200 w-full max-w-2xl overflow-hidden flex flex-col max-h-[92vh]">
       <div class="px-5 py-4 border-b border-black-200 flex items-center justify-between shrink-0">
         <div>
-          <h3 class="font-bold text-slate-900 text-base">EngNotes Dual-Repository Publishing &amp; Sync</h3>
+          <h3 class="font-bold text-slate-200 text-base">EngNotes Dual-Repository Publishing &amp; Sync</h3>
           <p class="text-xs text-slate-500">Sync public student pages and private instructor pages to separate GitHub repositories</p>
         </div>
-        <button type="button" onclick="closeModal('sync-modal')" class="text-slate-400 hover:text-slate-700 font-bold text-lg cursor-pointer">✕</button>
+        <button type="button" onclick="closeModal('sync-modal')" class="text-slate-400 hover:text-slate-200 font-bold text-lg cursor-pointer">✕</button>
       </div>
 
       <div class="p-5 space-y-4 text-xs overflow-y-auto">
         <!-- Shared GitHub Account Credentials -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">GitHub Owner / Username</label>
+            <label class="block font-semibold text-slate-200 mb-1">GitHub Owner / Username</label>
             <input id="gh-owner-input" type="text" placeholder="e.g., alexanderallenbrown" class="w-full rounded-lg border border-black-300 px-3 py-2 text-xs focus:outline-none focus:border-[#800000]" />
           </div>
           <div>
-            <label class="block font-semibold text-slate-700 mb-1">GitHub Personal Access Token (PAT)</label>
+            <label class="block font-semibold text-slate-200 mb-1">GitHub Personal Access Token (PAT)</label>
             <input id="gh-token-input" type="password" placeholder="ghp_... (repo scope)" class="w-full rounded-lg border border-black-300 px-3 py-2 text-xs font-mono focus:outline-none focus:border-[#800000]" />
           </div>
         </div>
@@ -1168,21 +1168,21 @@
           </p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label class="block font-semibold text-slate-700 mb-1">Student Repository Name</label>
+              <label class="block font-semibold text-slate-200 mb-1">Student Repository Name</label>
               <input id="gh-repo-input" type="text" placeholder="e.g., ME377_FA26" class="w-full rounded-lg border border-black-300 bg-black px-3 py-1.5 text-xs focus:outline-none focus:border-[#800000]" />
             </div>
             <div>
-              <label class="block font-semibold text-slate-700 mb-1">Student Manifest Path</label>
+              <label class="block font-semibold text-slate-200 mb-1">Student Manifest Path</label>
               <input id="gh-path-input" type="text" value="course-manifest.json" class="w-full rounded-lg border border-black-300 bg-black px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-[#800000]" />
             </div>
           </div>
           <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <label class="inline-flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+            <label class="inline-flex items-center gap-2 font-semibold text-slate-200 cursor-pointer">
               <input id="include-ink-in-manifest-chk" type="checkbox" checked class="accent-[#800000]" />
               <span>Include stylus ink on public pages</span>
             </label>
             <div class="flex items-center gap-2">
-              <button type="button" onclick="downloadPublishedManifest()" class="px-3 py-1.5 rounded-lg bg-black hover:bg-black-100 border border-black-300 text-slate-800 text-xs font-bold cursor-pointer">↓ Student JSON</button>
+              <button type="button" onclick="downloadPublishedManifest()" class="px-3 py-1.5 rounded-lg bg-black hover:bg-black-100 border border-black-300 text-slate-200 text-xs font-bold cursor-pointer">↓ Student JSON</button>
               <button type="button" onclick="pushManifestToGithub('student')" class="px-3.5 py-1.5 rounded-lg text-slate text-xs font-bold shadow-2xs cursor-pointer" style="background-color:#800000;">↑ Publish Student Repo</button>
             </div>
           </div>
@@ -1199,23 +1199,23 @@
           </p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label class="block font-semibold text-slate-700 mb-1">Instructor Repository Name</label>
+              <label class="block font-semibold text-slate-200 mb-1">Instructor Repository Name</label>
               <input id="gh-instructor-repo-input" type="text" placeholder="e.g., ME377_FA26_Instructor" class="w-full rounded-lg border border-black-300 bg-black px-3 py-1.5 text-xs focus:outline-none focus:border-[#800000]" />
             </div>
             <div>
-              <label class="block font-semibold text-slate-700 mb-1">Instructor Manifest Path</label>
+              <label class="block font-semibold text-slate-200 mb-1">Instructor Manifest Path</label>
               <input id="gh-instructor-path-input" type="text" value="instructor-manifest.json" class="w-full rounded-lg border border-black-300 bg-black px-3 py-1.5 text-xs font-mono focus:outline-none focus:border-[#800000]" />
             </div>
           </div>
           <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
-            <button type="button" onclick="downloadInstructorManifest()" class="px-3 py-1.5 rounded-lg bg-black hover:bg-black-100 border border-black-300 text-slate-800 text-xs font-bold cursor-pointer">↓ Instructor JSON</button>
+            <button type="button" onclick="downloadInstructorManifest()" class="px-3 py-1.5 rounded-lg bg-black hover:bg-black-100 border border-black-300 text-slate-200 text-xs font-bold cursor-pointer">↓ Instructor JSON</button>
             <button type="button" onclick="pushManifestToGithub('instructor')" class="px-3.5 py-1.5 rounded-lg bg-amber-800 hover:bg-amber-900 text-slate text-xs font-bold shadow-2xs cursor-pointer">↑ Sync Instructor Repo</button>
           </div>
         </div>
       </div>
 
       <div class="px-5 py-3 border-t border-black-200 bg-black-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <button type="button" onclick="document.getElementById('merge-manifest-input').click()" class="px-3.5 py-1.5 rounded-lg bg-black-200 hover:bg-black-300 text-slate-800 text-xs font-bold cursor-pointer">↑ Merge Manifest File</button>
+        <button type="button" onclick="document.getElementById('merge-manifest-input').click()" class="px-3.5 py-1.5 rounded-lg bg-black-200 hover:bg-black-300 text-slate-200 text-xs font-bold cursor-pointer">↑ Merge Manifest File</button>
         <button type="button" onclick="pushBothManifestsToGithub()" class="px-4 py-2 rounded-lg text-slate text-xs font-bold shadow-2xs cursor-pointer" style="background-color:#800000;">↑ Sync Both Repositories</button>
       </div>
     </div>
@@ -1892,7 +1892,7 @@
         dot.className = 'w-2.5 h-2.5 rounded-full shrink-0';
         dot.style.backgroundColor = section.color || '#800000';
         const titleSpan = document.createElement('span');
-        titleSpan.className = 'text-xs font-bold text-slate-800 truncate';
+        titleSpan.className = 'text-xs font-bold text-slate-200 truncate';
         titleSpan.textContent = section.title;
         left.appendChild(dragGrip);
         left.appendChild(dot);
@@ -1988,7 +1988,7 @@
                   ? 'font-bold text-[#800000] border-l-4 border-[#800000] bg-[#fdf2f2]'
                   : isPrivate
                     ? 'text-slate-600 bg-amber-50/40 hover:bg-amber-50 font-medium'
-                    : 'text-slate-700 hover:bg-black-50 font-medium'
+                    : 'text-slate-200 hover:bg-black-50 font-medium'
               }`;
               row.draggable = true;
 
@@ -2093,7 +2093,7 @@
 
               const renBtn = document.createElement('button');
               renBtn.type = 'button';
-              renBtn.className = 'text-[10px] text-slate-400 hover:text-slate-700 px-1 rounded hover:bg-black-200 cursor-pointer';
+              renBtn.className = 'text-[10px] text-slate-400 hover:text-slate-200 px-1 rounded hover:bg-black-200 cursor-pointer';
               renBtn.textContent = '✎';
               renBtn.title = 'Rename Page';
               renBtn.onclick = (e) => {
@@ -2303,7 +2303,7 @@
       const input = document.createElement('input');
       input.type = 'text';
       input.value = page.title;
-      input.className = 'fixed top-16 left-1/2 -tranblack-x-1/2 z-[130] px-3 py-2 rounded-xl border-2 border-[#800000] bg-black shadow-2xl text-xs font-bold text-slate-900 w-72';
+      input.className = 'fixed top-16 left-1/2 -tranblack-x-1/2 z-[130] px-3 py-2 rounded-xl border-2 border-[#800000] bg-black shadow-2xl text-xs font-bold text-slate-200 w-72';
       document.body.appendChild(input);
       input.focus();
       input.select();
@@ -2345,10 +2345,10 @@
       if (b16 && ba4) {
         b16.className = fmt === '16:9'
           ? 'px-2.5 py-1 rounded-md bg-black text-[#800000] shadow-2xs transition cursor-pointer'
-          : 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer';
+          : 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-200 transition cursor-pointer';
         ba4.className = fmt === 'a4'
           ? 'px-2.5 py-1 rounded-md bg-black text-[#800000] shadow-2xs transition cursor-pointer'
-          : 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-900 transition cursor-pointer';
+          : 'px-2.5 py-1 rounded-md text-slate-600 hover:text-slate-200 transition cursor-pointer';
       }
 
       const gridBtn = document.getElementById('grid-cycle-btn');
@@ -2570,7 +2570,7 @@
 
         const cropBtn = document.createElement('button');
         cropBtn.type = 'button';
-        cropBtn.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold text-slate-700 hover:bg-amber-100 hover:text-amber-900 cursor-pointer';
+        cropBtn.className = 'px-2 py-0.5 rounded-full text-[11px] font-bold text-slate-200 hover:bg-amber-100 hover:text-amber-900 cursor-pointer';
         cropBtn.textContent = appState.croppingCardId === card.id ? '✓ Done Crop' : '✂ Crop';
         cropBtn.onclick = (e) => {
           e.stopPropagation();
@@ -2638,7 +2638,7 @@
       const titleInput = document.createElement('input');
       titleInput.type = 'text';
       titleInput.value = card.title || 'Card';
-      titleInput.className = 'bg-transparent text-[11px] font-bold text-slate-700 focus:outline-none focus:text-[#800000] truncate flex-1 min-w-[60px]';
+      titleInput.className = 'bg-transparent text-[11px] font-bold text-slate-200 focus:outline-none focus:text-[#800000] truncate flex-1 min-w-[60px]';
       titleInput.onpointerdown = (e) => e.stopPropagation();
       titleInput.onchange = (e) => {
         card.title = e.target.value;
@@ -2652,7 +2652,7 @@
       if (card.type === 'markdown') {
         const editBtn = document.createElement('button');
         editBtn.type = 'button';
-        editBtn.className = 'px-2 py-0.5 rounded bg-black-100 hover:bg-black-200 text-slate-700 text-[10px] font-bold cursor-pointer';
+        editBtn.className = 'px-2 py-0.5 rounded bg-black-100 hover:bg-black-200 text-slate-200 text-[10px] font-bold cursor-pointer';
         editBtn.textContent = '✎ Edit';
         editBtn.onclick = (e) => {
           e.stopPropagation();
@@ -2675,7 +2675,7 @@
 
       if (card.type === 'code') {
         const langSel = document.createElement('select');
-        langSel.className = 'rounded bg-black-100 border border-black-300 px-1.5 py-0.5 text-[10px] font-bold text-slate-800 cursor-pointer focus:outline-none';
+        langSel.className = 'rounded bg-black-100 border border-black-300 px-1.5 py-0.5 text-[10px] font-bold text-slate-200 cursor-pointer focus:outline-none';
         ['Python', 'MATLAB', 'C++'].forEach(langOpt => {
           const opt = document.createElement('option');
           opt.value = langOpt;
@@ -2702,7 +2702,7 @@
         hideCodeBtn.className = `px-2 py-0.5 rounded font-bold text-[10px] transition cursor-pointer ${
           card.hideInput
             ? 'bg-[#800000] text-slate'
-            : 'bg-black-100 hover:bg-black-200 text-slate-700'
+            : 'bg-black-100 hover:bg-black-200 text-slate-200'
         }`;
         hideCodeBtn.textContent = card.hideInput ? '👁 Show Code' : '🙈 Hide Code';
         hideCodeBtn.title = 'Toggle Jupyter-style Hide Input (collapse source editor to show only output)';
@@ -2744,7 +2744,7 @@
 
         const outPngBtn = document.createElement('button');
         outPngBtn.type = 'button';
-        outPngBtn.className = 'px-1.5 py-0.5 rounded bg-black-100 hover:bg-black-200 text-slate-700 text-[10px] font-semibold cursor-pointer';
+        outPngBtn.className = 'px-1.5 py-0.5 rounded bg-black-100 hover:bg-black-200 text-slate-200 text-[10px] font-semibold cursor-pointer';
         outPngBtn.textContent = '+ Plot';
         outPngBtn.title = 'Attach Output Plot PNG';
         outPngBtn.onclick = (e) => {
@@ -2762,7 +2762,7 @@
         snapBtn.className = `px-2 py-0.5 rounded font-bold text-[10px] transition cursor-pointer ${
           card.previewImage
             ? 'bg-emerald-100 text-emerald-900 hover:bg-emerald-200'
-            : 'bg-black-100 hover:bg-black-200 text-slate-700'
+            : 'bg-black-100 hover:bg-black-200 text-slate-200'
         }`;
         snapBtn.textContent = card.previewImage ? '📷 PDF Snap ✓' : '📷 PDF Snap';
         snapBtn.title = 'Attach a static screenshot fallback (card.previewImage) so this simulator prints cleanly in PDF exports';
@@ -5269,7 +5269,7 @@ json.dumps({
         presets.forEach(pr => {
           const b = document.createElement('button');
           b.type = 'button';
-          b.className = 'px-2.5 py-1 rounded-lg bg-black-100 hover:bg-red-50 border border-black-200 text-slate-800 font-semibold text-[11px] cursor-pointer';
+          b.className = 'px-2.5 py-1 rounded-lg bg-black-100 hover:bg-red-50 border border-black-200 text-slate-200 font-semibold text-[11px] cursor-pointer';
           b.textContent = pr.title;
           b.onclick = () => {
             document.getElementById('iframe-title-input').value = pr.title;
