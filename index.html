@@ -3923,7 +3923,13 @@
         const scale = Math.min(1.15, Math.max(0.28, Math.min((vpW - padX) / dims.width, (vpH - padY) / dims.height)));
         appState.zoom = scale;
         appState.panX = Math.max(16, (vpW - dims.width * scale) / 2 - 60 * scale);
-        appState.panY = 10;
+
+        // Scroll vertically to the active slide instead of jumping back to Slide 1
+        const stageTopPad = 40;
+        const slideGap = 44;
+        const slideOffsetY = stageTopPad + appState.activeSlideIndex * (dims.height + slideGap);
+        const centeredTopMargin = Math.max(12, (vpH - dims.height * scale) / 2);
+        appState.panY = centeredTopMargin - slideOffsetY * scale;
       }
       applyViewportTransform();
     }
