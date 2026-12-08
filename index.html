@@ -4261,9 +4261,9 @@ wn = 2 * pi;
 y = exp(-zeta * wn * t) .* cos(wn * sqrt(1 - zeta^2) * t);
 
 figure('Color', 'w');
-plot(t, y, 'Color', [0.5 0 0], 'LineWidth', 2); hold on;
+plot(t, y, 'Color', [0.5 0 0], 'LineWidth', 2); hold('on');
 plot(t, exp(-zeta * wn * t), '--', 'Color', [0.4 0.45 0.5], 'LineWidth', 1);
-grid on;
+grid('on');
 xlabel('Time (s)');
 ylabel('Amplitude');
 title('Underdamped Harmonic Response');
@@ -4313,12 +4313,12 @@ plt.show()`;
         id: 'card-' + Date.now(),
         type: 'code',
         title: 'Code Block',
-        language: 'Python',
+        language: 'MATLAB',
         x: 64 + (sl.cards.length % 4) * 24,
         y: 64 + (sl.cards.length % 4) * 24,
         w: 560,
         h: 360,
-        code: getDefaultCodeTemplateForLanguage('Python'),
+        code: getDefaultCodeTemplateForLanguage('MATLAB'),
         dataFiles: [],
         outputImage: null,
         outputText: null
