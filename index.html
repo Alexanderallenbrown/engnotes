@@ -3086,121 +3086,61 @@
         };
         body.appendChild(mdDiv);
       } else if (card.type === 'code') {
-        if (!card.hideInput) {
-          const prismLang = mapLanguageToPrismClass(card.language);
-          const editorStack = document.createElement('div');
-          editorStack.className = 'code-editor-stack';
+            cloneCard.style.overflow = 'hidden';
 
-          const pre = document.createElement('pre');
-          pre.className = `code-highlight-pre language-${prismLang}`;
-          const codeEl = document.createElement('code');
-          codeEl.className = `language-${prismLang}`;
-          codeEl.textContent = card.code || '';
-          pre.appendChild(codeEl);
+            // 1. Print header with clickable PDF hyperlink
+            const lang = card.language || 'Python';
+            const hasDataFiles = Array.isArray(card.dataFiles) && card.dataFiles.length > 0;
+            const filesNote = hasDataFiles ? ` (+${card.dataFiles.length} data file${card.dataFiles.length > 1 ? 's' : ''})` : '';
 
-          const ta = document.createElement('textarea');
-          ta.className = 'code-textarea';
-          ta.spellcheck = false;
-          ta.value = card.code || '';
-          ta.onpointerdown = (e) => e.stopPropagation();
-          ta.onscroll = () => {
-            pre.scrollTop = ta.scrollTop;
-            pre.scrollLeft = ta.scrollLeft;
-          };
-          ta.oninput = () => {
-            card.code = ta.value;
-            codeEl.textContent = ta.value;
-            if (window.Prism) {
-              try { Prism.highlightElement(codeEl); } catch (_) {}
+            const printHeader = document.createElement('div');
+            printHeader.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:#e2e8f0;border-bottom:1px solid #cbd5e1;font-size:10px;font-weight:700;color:#0f172a;shrink:0;';
+
+            const titleSpan = document.createElement('span');
+            titleSpan.textContent = `${card.title || 'Code'} [${lang}]${filesNote}`;
+            printHeader.appendChild(titleSpan);
+
+            if (window.location.protocol.startsWith('http')) {
+              const currentParams = new URLSearchParams(window.location.search);
+              const manifestParam = currentParams.get('manifest') || './course-manifest.json';
+              const dlLink = document.createElement('a');
+              dlLink.href = `${window.location.origin}${window.location.pathname}?manifest=${encodeURIComponent(manifestParam)}&downloadCard=${encodeURIComponent(card.id)}`;
+              dlLink.textContent = `⬇ Download ${lang}${hasDataFiles ? ' + Data' : ''} ↗`;
+              dlLink.style.cssText = 'color:#800000;text-decoration:underline;font-weight:800;';
+              printHeader.appendChild(dlLink);
             }
-            saveNotebookToLocalStorage();
-          };
-          ta.onkeydown = (e) => {
-            if (e.key === 'Tab') {
-              e.preventDefault();
-              const start = ta.selectionStart;
-              const end = ta.selectionEnd;
-              ta.value = ta.value.substring(0, start) + '    ' + ta.value.substring(end);
-              ta.selectionStart = ta.selectionEnd = start + 4;
-              ta.oninput();
+
+            body.appendChild(printHeader);
+
+            // 2. Visible code snippet (truncated cleanly if long so plot/output still fits on slide)
+            if (!card.hideInput) {
+              const lines = (card.code || '').split('\n');
+              const maxLines = card.outputImage ? 14 : 28;
+              const truncated = lines.length > maxLines;
+              const shownCode = truncated
+                ? lines.slice(0, maxLines).join('\n') + `\n# ... (${lines.length - maxLines} more lines — click Download link above)`
+                : (card.code || '');
+
+              const pre = document.createElement('pre');
+              pre.style.cssText = 'margin:0;padding:6px 8px;background:#f8fafc;color:#0f172a;font-family:"JetBrains Mono",monospace;font-size:9.5px;line-height:1.35;white-space:pre-wrap;word-break:break-word;overflow:hidden;flex:1 1 auto;';
+              pre.textContent = shownCode;
+              body.appendChild(pre);
             }
-          };
 
-          editorStack.appendChild(pre);
-          editorStack.appendChild(ta);
-          body.appendChild(editorStack);
-        } else if (!card.outputText && !card.outputImage) {
-          const collapsedBanner = document.createElement('div');
-          collapsedBanner.className = 'flex-1 flex items-center justify-between px-3 py-2 bg-slate-100 text-slate-600 text-xs';
-          collapsedBanner.innerHTML = `<span class="font-semibold">Code input hidden (${escapeHtml(card.language || 'Python')}) — click <b>▶ Run</b> or <b>👁 Show Code</b></span>`;
-          body.appendChild(collapsedBanner);
-        }
+            // 3. Console output & plot image
+            if (card.outputText) {
+              const outTxt = document.createElement('div');
+              outTxt.style.cssText = 'padding:4px 8px;background:#f1f5f9;color:#065f46;border-top:1px solid #cbd5e1;font-family:"JetBrains Mono",monospace;font-size:9px;white-space:pre-wrap;max-height:54px;overflow:hidden;shrink:0;';
+              outTxt.textContent = card.outputText;
+              body.appendChild(outTxt);
+            }
+            if (card.outputImage) {
+              const outImg = document.createElement('img');
+              outImg.src = card.outputImage;
+              outImg.style.cssText = `display:block;width:auto;max-width:96%;max-height:${card.hideInput ? '88%' : '46%'};object-fit:contain;margin:4px auto;shrink:0;`;
+              body.appendChild(outImg);
+            }
 
-        if (Array.isArray(card.dataFiles) && card.dataFiles.length > 0) {
-          const resBar = document.createElement('div');
-          resBar.className = 'flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 bg-slate-900 border-t border-slate-800 text-[10px] shrink-0';
-          const lbl = document.createElement('span');
-          lbl.className = 'text-slate-400 font-semibold';
-          lbl.textContent = 'Files:';
-          resBar.appendChild(lbl);
-
-          card.dataFiles.forEach((df, dfIdx) => {
-            const chip = document.createElement('span');
-            chip.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 text-amber-300 border border-slate-700 font-mono';
-            chip.title = `${df.name} (${df.content.length} chars) — available in Python via open('${df.name}')`;
-
-            const nameSpan = document.createElement('span');
-            nameSpan.textContent = `📄 ${df.name}`;
-            chip.appendChild(nameSpan);
-
-            const rmFileBtn = document.createElement('button');
-            rmFileBtn.type = 'button';
-            rmFileBtn.className = 'no-print text-slate-400 hover:text-red-400 font-bold ml-0.5 cursor-pointer';
-            rmFileBtn.textContent = '×';
-            rmFileBtn.onclick = (e) => {
-              e.stopPropagation();
-              card.dataFiles.splice(dfIdx, 1);
-              saveNotebookToLocalStorage();
-              renderActivePageSlides();
-            };
-            chip.appendChild(rmFileBtn);
-            resBar.appendChild(chip);
-          });
-
-          body.appendChild(resBar);
-        }
-
-        if (card.outputText) {
-          const outConsole = document.createElement('div');
-          outConsole.className = 'px-3 py-2 bg-slate-950 text-emerald-300 font-mono text-[11px] border-t border-slate-800 max-h-24 overflow-y-auto whitespace-pre-wrap shrink-0';
-          outConsole.textContent = card.outputText;
-          body.appendChild(outConsole);
-        }
-
-        if (card.outputImage) {
-          const outWrap = document.createElement('div');
-          outWrap.className = `relative bg-white ${card.hideInput ? 'flex-1' : 'border-t border-slate-200'} p-2 flex items-center justify-center shrink-0 overflow-hidden`;
-          const outImg = document.createElement('img');
-          outImg.src = card.outputImage;
-          outImg.alt = 'Code Output Plot';
-          outImg.className = `${card.hideInput ? 'max-h-full' : 'max-h-48'} w-auto object-contain rounded`;
-          outWrap.appendChild(outImg);
-
-          const clearPlotBtn = document.createElement('button');
-          clearPlotBtn.type = 'button';
-          clearPlotBtn.className = 'no-print absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-800/80 text-white text-[10px] font-bold hover:bg-red-600 cursor-pointer';
-          clearPlotBtn.textContent = '✕';
-          clearPlotBtn.title = 'Clear Output Plot';
-          clearPlotBtn.onclick = (e) => {
-            e.stopPropagation();
-            card.outputImage = null;
-            card.outputText = null;
-            saveNotebookToLocalStorage();
-            renderActivePageSlides();
-          };
-          outWrap.appendChild(clearPlotBtn);
-          body.appendChild(outWrap);
-        }
       } else if (card.type === 'svg') {
         const svgBox = document.createElement('div');
         svgBox.className = 'w-full h-full flex items-center justify-center p-2 bg-white';
