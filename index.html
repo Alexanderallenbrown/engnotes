@@ -4751,486 +4751,488 @@ sys.modules['control.matlab'] = _ctrl
     }
 
     function transpileMatlabToPythonBridge(matlabSrc) {
-  const preamble = [
-    'import numpy as np',
-    'import scipy',
-    'import scipy.signal as signal',
-    'import scipy.linalg as linalg',
-    'import control as ct',
-    'from control import tf, ss, zpk, series, parallel, feedback, pole, zero, dcgain, damp, step, impulse, lsim, bode, nyquist, margin, place, lqr, c2d',
-    'import matplotlib.pyplot as plt',
-    'from numpy import sin, cos, tan, arcsin as asin, arccos as acos, arctan as atan, arctan2 as atan2, sqrt, exp, log, log10, abs, pi, linspace, logspace, eye, diag, dot, cross',
-    'def cosd(x): return np.cos(np.deg2rad(x))',
-    'def sind(x): return np.sin(np.deg2rad(x))',
-    'def tand(x): return np.tan(np.deg2rad(x))',
-    'def zeros(*shape):',
-    '    if len(shape) == 1: return np.zeros((int(shape[0]), int(shape[0])))',
-    '    return np.zeros(tuple(int(s) for s in shape))',
-    'def ones(*shape):',
-    '    if len(shape) == 1: return np.ones((int(shape[0]), int(shape[0])))',
-    '    return np.ones(tuple(int(s) for s in shape))',
-    'def length(x):',
-    '    arr = np.asarray(x)',
-    '    return max(arr.shape) if arr.ndim > 0 else 1',
-    'def load(filename):',
-    '    return np.loadtxt(filename)',
-    'def disp(x): print(x)',
-    'import csv',
-    'from types import SimpleNamespace',
-    'def readtable(filename):',
-    '    with open(filename, "r", encoding="utf-8-sig") as f:',
-    '        reader = csv.DictReader(f)',
-    '        cols = {k.strip(): [] for k in (reader.fieldnames or [])}',
-    '        for row in reader:',
-    '            for k, v in row.items():',
-    '                key = k.strip()',
-    '                try: cols[key].append(float(v))',
-    '                except (ValueError, TypeError): cols[key].append(v)',
-    '    return SimpleNamespace(**{k: np.array(v) if (v and isinstance(v[0], float)) else v for k, v in cols.items()})',
-    'def dlmread(filename, delimiter=",", skiprows=0):',
-    '    return np.loadtxt(filename, delimiter=delimiter, skiprows=int(skiprows))',
-    'def fprintf(fmt, *args): print(fmt % args if args else fmt, end="")',
-    'def figure(*args, **kwargs): plt.figure(figsize=(6.2, 3.2), dpi=130)',
-    'def hold(mode="on"): pass',
-    'def grid(mode="on"): plt.grid(str(mode).lower() != "off", alpha=0.35)',
-    'def xlabel(s): plt.xlabel(s)',
-    'def ylabel(s): plt.ylabel(s)',
-    'def zlabel(s): plt.gca().set_zlabel(s)',
-    'def title(s): plt.title(s)',
-    'def legend(*args): plt.legend(list(args))',
-    'def xlim(lim): plt.xlim(lim)',
-    'def ylim(lim): plt.ylim(lim)',
-    'def axis(mode="equal"):',
-    '    ax = plt.gca()',
-    '    if hasattr(ax, "set_box_aspect") and hasattr(ax, "get_zlim"):',
-    '        ax.set_box_aspect([1, 1, 1])',
-    '    else:',
-    '        plt.axis(mode)',
-    'def subplot(r, c, idx): plt.subplot(int(r), int(c), int(idx))',
-    'def _m_plot(*args):',
-    '    clean, kw, i = [], {}, 0',
-    '    while i < len(args):',
-    '        a = args[i]',
-    '        if isinstance(a, str) and a.lower() == "color" and i + 1 < len(args):',
-    '            kw["color"] = args[i+1]; i += 2; continue',
-    '        if isinstance(a, str) and a.lower() == "linewidth" and i + 1 < len(args):',
-    '            kw["lw"] = args[i+1]; i += 2; continue',
-    '        clean.append(a); i += 1',
-    '    plt.plot(*clean, **kw)',
-    'plot = _m_plot',
-    'def plot3(x, y, z, *args):',
-    '    fig = plt.gcf()',
-    '    ax = fig.add_subplot(111, projection="3d") if not fig.axes or not hasattr(fig.axes[0], "plot3D") else fig.gca()',
-    '    ax.plot(x, y, z, *args)',
-    'def _m_idx(val):',
-    '    if isinstance(val, slice): return val',
-    '    if isinstance(val, (int, np.integer)): return int(val) - 1 if val > 0 else int(val)',
-    '    arr = np.asarray(val)',
-    '    return arr - 1 if np.issubdtype(arr.dtype, np.integer) else arr',
-    'def _m_get(arr, *indices):',
-    '    a = np.asarray(arr)',
-    '    if len(indices) == 1:',
-    '        idx = _m_idx(indices[0])',
-    '        return a.ravel(order="F")[idx] if a.ndim > 1 else a[idx]',
-    '    return a[tuple(_m_idx(i) for i in indices)]',
-    'def _m_set(arr, val, *indices):',
-    '    a = np.asarray(arr)',
-    '    v = np.asarray(val)',
-    '    idx = tuple(_m_idx(i) for i in indices) if len(indices) > 1 else _m_idx(indices[0])',
-    '    if v.ndim == 2 and v.shape[1] == 1 and a[idx].ndim == 1:',
-    '        v = v.ravel()',
-    '    a[idx] = v',
-    'def _m_mul(a, b):',
-    '    if np.ndim(a) == 2 and np.ndim(b) == 2: return a @ b',
-    '    return a * b',
-    ''
-  ].join('\n');
+    const preamble = [
+      'import warnings',
+      'warnings.filterwarnings("ignore", category=RuntimeWarning)',
+      'import numpy as np',
+      'import scipy',
+      'import scipy.signal as signal',
+      'import scipy.linalg as linalg',
+      'import control as ct',
+      'from control import tf, ss, zpk, series, parallel, feedback, pole, zero, dcgain, damp, step, impulse, lsim, bode, nyquist, margin, place, lqr, c2d',
+      'import matplotlib.pyplot as plt',
+      'from numpy import sin, cos, tan, arcsin as asin, arccos as acos, arctan as atan, arctan2 as atan2, sqrt, exp, log, log10, abs, pi, linspace, logspace, eye, diag, dot, cross',
+      'def cosd(x): return np.cos(np.deg2rad(x))',
+      'def sind(x): return np.sin(np.deg2rad(x))',
+      'def tand(x): return np.tan(np.deg2rad(x))',
+      'def max(x, *args): return np.nanmax(x) if not args else np.maximum(x, args[0])',
+      'def min(x, *args): return np.nanmin(x) if not args else np.minimum(x, args[0])',
+      'def zeros(*shape):',
+      '    if len(shape) == 1: return np.zeros((int(shape[0]), int(shape[0])))',
+      '    return np.zeros(tuple(int(s) for s in shape))',
+      'def ones(*shape):',
+      '    if len(shape) == 1: return np.ones((int(shape[0]), int(shape[0])))',
+      '    return np.ones(tuple(int(s) for s in shape))',
+      'def length(x):',
+      '    arr = np.asarray(x)',
+      '    return builtins_max(arr.shape) if arr.ndim > 0 else 1',
+      'import builtins as _builtins',
+      'builtins_max = _builtins.max',
+      'def _m_colon(start, step_or_stop, stop=None):',
+      '    if stop is None:',
+      '        return np.arange(start, step_or_stop + 1, dtype=float)',
+      '    step = step_or_stop',
+      '    if step == 0: return np.array([], dtype=float)',
+      '    n = int(np.floor((stop - start) / step + 1e-12)) + 1',
+      '    return start + step * np.arange(builtins_max(0, n), dtype=float)',
+      'def load(filename):',
+      '    return np.loadtxt(filename)',
+      'def disp(x): print(x)',
+      'import csv',
+      'from types import SimpleNamespace',
+      'def readtable(filename):',
+      '    with open(filename, "r", encoding="utf-8-sig") as f:',
+      '        reader = csv.DictReader(f)',
+      '        cols = {k.strip(): [] for k in (reader.fieldnames or [])}',
+      '        for row in reader:',
+      '            for k, v in row.items():',
+      '                key = k.strip()',
+      '                try: cols[key].append(float(v))',
+      '                except (ValueError, TypeError): cols[key].append(v)',
+      '    return SimpleNamespace(**{k: np.array(v) if (v and isinstance(v[0], float)) else v for k, v in cols.items()})',
+      'def dlmread(filename, delimiter=",", skiprows=0):',
+      '    return np.loadtxt(filename, delimiter=delimiter, skiprows=int(skiprows))',
+      'def fprintf(fmt, *args): print(fmt % args if args else fmt, end="")',
+      'def figure(*args, **kwargs): plt.figure(figsize=(6.2, 3.2), dpi=130)',
+      'def hold(mode="on"): pass',
+      'def grid(mode="on"): plt.grid(str(mode).lower() != "off", alpha=0.35)',
+      'def xlabel(s): plt.xlabel(s)',
+      'def ylabel(s): plt.ylabel(s)',
+      'def zlabel(s): plt.gca().set_zlabel(s)',
+      'def title(s): plt.title(s)',
+      'def legend(*args): plt.legend(list(args))',
+      'def xlim(lim): plt.xlim(lim)',
+      'def ylim(lim): plt.ylim(lim)',
+      'def axis(mode="equal"):',
+      '    ax = plt.gca()',
+      '    if hasattr(ax, "set_box_aspect") and hasattr(ax, "get_zlim"):',
+      '        ax.set_box_aspect([1, 1, 1])',
+      '    else:',
+      '        plt.axis(mode)',
+      'def subplot(r, c, idx): plt.subplot(int(r), int(c), int(idx))',
+      'def _m_plot(*args):',
+      '    clean, kw, i = [], {}, 0',
+      '    while i < len(args):',
+      '        a = args[i]',
+      '        if isinstance(a, str) and a.lower() == "color" and i + 1 < len(args):',
+      '            kw["color"] = args[i+1]; i += 2; continue',
+      '        if isinstance(a, str) and a.lower() == "linewidth" and i + 1 < len(args):',
+      '            kw["lw"] = args[i+1]; i += 2; continue',
+      '        if isinstance(a, np.ndarray) and a.ndim == 2 and a.shape[0] == a.shape[1] and clean and isinstance(clean[-1], np.ndarray) and clean[-1].ndim == 1 and clean[-1].shape[0] == a.shape[0]:',
+      '            a = a[0, :]',
+      '        clean.append(a); i += 1',
+      '    plt.plot(*clean, **kw)',
+      'plot = _m_plot',
+      'def plot3(x, y, z, *args):',
+      '    fig = plt.gcf()',
+      '    ax = fig.add_subplot(111, projection="3d") if not fig.axes or not hasattr(fig.axes[0], "plot3D") else fig.gca()',
+      '    ax.plot(x, y, z, *args)',
+      'def _m_idx(val):',
+      '    if isinstance(val, slice): return val',
+      '    if isinstance(val, (int, np.integer)): return int(val) - 1 if val > 0 else int(val)',
+      '    arr = np.asarray(val)',
+      '    return arr - 1 if np.issubdtype(arr.dtype, np.integer) else arr',
+      'def _m_get(arr, *indices):',
+      '    a = np.asarray(arr)',
+      '    if len(indices) == 1:',
+      '        idx = _m_idx(indices[0])',
+      '        return a.ravel(order="F")[idx] if a.ndim > 1 else a[idx]',
+      '    return a[tuple(_m_idx(i) for i in indices)]',
+      'def _m_set(arr, val, *indices):',
+      '    a = np.asarray(arr)',
+      '    v = np.asarray(val)',
+      '    idx = tuple(_m_idx(i) for i in indices) if len(indices) > 1 else _m_idx(indices[0])',
+      '    if v.ndim == 2 and v.shape[1] == 1 and a[idx].ndim == 1:',
+      '        v = v.ravel()',
+      '    a[idx] = v',
+      'def _m_mul(a, b):',
+      '    if np.ndim(a) == 2 and np.ndim(b) == 2: return a @ b',
+      '    return a * b',
+      ''
+    ].join('\n');
 
-  // Helper: split top-level string by delimiter (ignoring brackets, parens, strings)
-  function splitTopLevel(str, delim) {
-    const parts = [];
-    let depth = 0, inStr = false, strCh = '', cur = '';
-    for (let i = 0; i < str.length; i++) {
-      const ch = str[i];
-      if (!inStr && (ch === "'" || ch === '"')) {
-        inStr = true; strCh = ch; cur += ch;
-      } else if (inStr && ch === strCh) {
-        inStr = false; cur += ch;
-      } else if (!inStr) {
-        if (ch === '(' || ch === '[' || ch === '{') depth++;
-        else if (ch === ')' || ch === ']' || ch === '}') depth--;
-        if (depth === 0 && ch === delim) {
-          parts.push(cur.trim());
-          cur = '';
+    function splitTopLevel(str, delim) {
+      const parts = [];
+      let depth = 0, inStr = false, strCh = '', cur = '';
+      for (let i = 0; i < str.length; i++) {
+        const ch = str[i];
+        if (!inStr && (ch === "'" || ch === '"')) {
+          inStr = true; strCh = ch; cur += ch;
+        } else if (inStr && ch === strCh) {
+          inStr = false; cur += ch;
+        } else if (!inStr) {
+          if (ch === '(' || ch === '[' || ch === '{') depth++;
+          else if (ch === ')' || ch === ']' || ch === '}') depth--;
+          if (depth === 0 && ch === delim) {
+            parts.push(cur.trim());
+            cur = '';
+            continue;
+          }
+          cur += ch;
+        } else {
+          cur += ch;
+        }
+      }
+      if (cur.trim()) parts.push(cur.trim());
+      return parts;
+    }
+
+    // Convert top-level MATLAB colon ranges (a:b or a:step:b) into _m_colon(...)
+    function rewriteColonRanges(expr) {
+      const parts = splitTopLevel(expr, ':');
+      if (parts.length === 2) {
+        return `_m_colon(${rewriteColonRanges(parts[0])}, ${rewriteColonRanges(parts[1])})`;
+      }
+      if (parts.length === 3) {
+        return `_m_colon(${rewriteColonRanges(parts[0])}, ${rewriteColonRanges(parts[1])}, ${rewriteColonRanges(parts[2])})`;
+      }
+      return expr;
+    }
+
+    function convertMatlabMatrices(expr) {
+      let out = '', i = 0;
+      while (i < expr.length) {
+        if (expr[i] === "'" || expr[i] === '"') {
+          const q = expr[i];
+          out += q; i++;
+          while (i < expr.length && expr[i] !== q) { out += expr[i]; i++; }
+          if (i < expr.length) { out += expr[i]; i++; }
           continue;
         }
-        cur += ch;
-      } else {
-        cur += ch;
-      }
-    }
-    if (cur.trim()) parts.push(cur.trim());
-    return parts;
-  }
-
-  // Helper: convert MATLAB [ ... ] matrix literals into np.array(...)
-  function convertMatlabMatrices(expr) {
-    let out = '', i = 0;
-    while (i < expr.length) {
-      if (expr[i] === "'" || expr[i] === '"') {
-        const q = expr[i];
-        out += q; i++;
-        while (i < expr.length && expr[i] !== q) { out += expr[i]; i++; }
-        if (i < expr.length) { out += expr[i]; i++; }
-        continue;
-      }
-      if (expr[i] === '[') {
-        let depth = 1, j = i + 1, inS = false, sCh = '';
-        while (j < expr.length && depth > 0) {
-          const c = expr[j];
-          if (!inS && (c === "'" || c === '"')) { inS = true; sCh = c; }
-          else if (inS && c === sCh) { inS = false; }
-          else if (!inS) {
-            if (c === '[') depth++;
-            else if (c === ']') depth--;
+        if (expr[i] === '[') {
+          let depth = 1, j = i + 1, inS = false, sCh = '';
+          while (j < expr.length && depth > 0) {
+            const c = expr[j];
+            if (!inS && (c === "'" || c === '"')) { inS = true; sCh = c; }
+            else if (inS && c === sCh) { inS = false; }
+            else if (!inS) {
+              if (c === '[') depth++;
+              else if (c === ']') depth--;
+            }
+            j++;
           }
-          j++;
+          const inner = expr.slice(i + 1, j - 1).trim();
+          if (!inner) {
+            out += 'np.array([])';
+          } else {
+            const rows = splitTopLevel(inner, ';');
+            const pyRows = rows.map(r => {
+              const cols = r.includes(',')
+                ? splitTopLevel(r, ',')
+                : r.trim().split(/\s+/).filter(Boolean);
+              return `[${cols.join(', ')}]`;
+            });
+            out += rows.length > 1
+              ? `np.array([${pyRows.join(', ')}], dtype=float)`
+              : `np.array(${pyRows[0]}, dtype=float)`;
+          }
+          i = j;
+          continue;
         }
-        const inner = expr.slice(i + 1, j - 1).trim();
-        if (!inner) {
-          out += 'np.array([])';
-        } else {
-          const rows = splitTopLevel(inner, ';');
-          const pyRows = rows.map(r => {
-            const cols = r.includes(',')
-              ? splitTopLevel(r, ',')
-              : r.trim().split(/\s+/).filter(Boolean);
-            return `[${cols.join(', ')}]`;
-          });
-          out += rows.length > 1
-            ? `np.array([${pyRows.join(', ')}], dtype=float)`
-            : `np.array(${pyRows[0]}, dtype=float)`;
-        }
-        i = j;
-        continue;
+        out += expr[i];
+        i++;
       }
-      out += expr[i];
-      i++;
+      return out;
     }
-    return out;
-  }
 
-  // Helper: rewrite var(i, j) -> _m_get(var, i, j) for known variables or ':' slices
-  // Helper: rewrite var(i, j) -> _m_get(var, i, j) for known variables or direct ':' slices
-  function rewriteVariableIndexing(expr, knownVars) {
-    let out = '';
-    let i = 0;
+    function rewriteVariableIndexing(expr, knownVars) {
+      let out = '';
+      let i = 0;
 
-    while (i < expr.length) {
-      const ch = expr[i];
+      while (i < expr.length) {
+        const ch = expr[i];
 
-      // Preserve string literals untouched
-      if (ch === "'" || ch === '"') {
+        if (ch === "'" || ch === '"') {
+          out += ch;
+          i++;
+          while (i < expr.length && expr[i] !== ch) {
+            out += expr[i];
+            i++;
+          }
+          if (i < expr.length) {
+            out += expr[i];
+            i++;
+          }
+          continue;
+        }
+
+        if (/[A-Za-z_]/.test(ch)) {
+          let j = i;
+          while (j < expr.length && /\w/.test(expr[j])) j++;
+          const name = expr.slice(i, j);
+
+          let k = j;
+          while (k < expr.length && /\s/.test(expr[k])) k++;
+
+          if (expr[k] === '(') {
+            let depth = 1, p = k + 1, inS = false, sCh = '';
+            while (p < expr.length && depth > 0) {
+              const c = expr[p];
+              if (!inS && (c === "'" || c === '"')) { inS = true; sCh = c; }
+              else if (inS && c === sCh) { inS = false; }
+              else if (!inS) {
+                if (c === '(') depth++;
+                else if (c === ')') depth--;
+              }
+              p++;
+            }
+
+            const rawArgStr = expr.slice(k + 1, p - 1);
+            const rawArgs = splitTopLevel(rawArgStr, ',');
+            const hasDirectColon = rawArgs.some(a => a.trim() === ':');
+            const rewrittenArgs = rawArgs.map(a =>
+              a.trim() === ':' ? 'slice(None)' : rewriteVariableIndexing(rewriteColonRanges(a.trim()), knownVars)
+            );
+
+            const isHelper = name.startsWith('_m_') || name === 'np' || name === 'plt';
+            if (!isHelper && (knownVars.has(name) || hasDirectColon)) {
+              out += `_m_get(${name}, ${rewrittenArgs.join(', ')})`;
+            } else {
+              out += `${name}(${rewrittenArgs.join(', ')})`;
+            }
+            i = p;
+            continue;
+          }
+
+          out += name;
+          i = j;
+          continue;
+        }
+
         out += ch;
         i++;
-        while (i < expr.length && expr[i] !== ch) {
-          out += expr[i];
-          i++;
-        }
-        if (i < expr.length) {
-          out += expr[i];
-          i++;
-        }
-        continue;
       }
 
-      // Check for identifier followed by '('
-      if (/[A-Za-z_]/.test(ch)) {
+      return out;
+    }
+
+    function rewriteMatrixMultiply(expr) {
+      const tokens = [];
+      let i = 0;
+      while (i < expr.length) {
+        const ch = expr[i];
+        if (/\s/.test(ch)) { i++; continue; }
+
+        if (ch === "'" || ch === '"') {
+          let j = i + 1;
+          while (j < expr.length && expr[j] !== ch) j++;
+          if (j < expr.length) j++;
+          tokens.push(expr.slice(i, j));
+          i = j;
+          continue;
+        }
+
+        const two = expr.slice(i, i + 2);
+        if (['**', '.*', './', '.^', '==', '!=', '<=', '>='].includes(two)) {
+          tokens.push(two);
+          i += 2;
+          continue;
+        }
+
+        if ('+-*/^=<>(),;.'.includes(ch)) {
+          tokens.push(ch);
+          i++;
+          continue;
+        }
+
+        if (/[0-9]/.test(ch)) {
+          let j = i;
+          while (j < expr.length && /[0-9.]/.test(expr[j])) j++;
+          if (j < expr.length && /[eE]/.test(expr[j])) {
+            j++;
+            if (j < expr.length && /[+-]/.test(expr[j])) j++;
+            while (j < expr.length && /[0-9]/.test(expr[j])) j++;
+          }
+          tokens.push(expr.slice(i, j));
+          i = j;
+          continue;
+        }
+
         let j = i;
-        while (j < expr.length && /\w/.test(expr[j])) j++;
-        const name = expr.slice(i, j);
+        while (j < expr.length && !/[\s.+\-*/^=<>(),;'"]/.test(expr[j])) {
+          j++;
+        }
 
-        let k = j;
-        while (k < expr.length && /\s/.test(expr[k])) k++;
-
-        if (expr[k] === '(') {
-          // Find matching ')'
-          let depth = 1, p = k + 1, inS = false, sCh = '';
+        while (j < expr.length && (expr[j] === '(' || expr[j] === '[' || (expr[j] === '.' && /[A-Za-z_]/.test(expr[j + 1] || '')))) {
+          if (expr[j] === '.') {
+            j++;
+            while (j < expr.length && /\w/.test(expr[j])) j++;
+            continue;
+          }
+          const open = expr[j], close = open === '(' ? ')' : ']';
+          let depth = 1, p = j + 1, inS = false, sCh = '';
           while (p < expr.length && depth > 0) {
             const c = expr[p];
             if (!inS && (c === "'" || c === '"')) { inS = true; sCh = c; }
             else if (inS && c === sCh) { inS = false; }
             else if (!inS) {
-              if (c === '(') depth++;
-              else if (c === ')') depth--;
+              if (c === open) depth++;
+              else if (c === close) depth--;
             }
             p++;
           }
-
-          const rawArgStr = expr.slice(k + 1, p - 1);
-          const rawArgs = splitTopLevel(rawArgStr, ',');
-          // Only check top-level arguments of THIS call for ':' (not nested calls like d(3,:))
-          const hasDirectColon = rawArgs.some(a => a.trim() === ':');
-          // Recursively rewrite nested expressions inside the arguments first
-          const rewrittenArgs = rawArgs.map(a =>
-            a.trim() === ':' ? 'slice(None)' : rewriteVariableIndexing(a.trim(), knownVars)
-          );
-
-          const isHelper = name.startsWith('_m_') || name === 'np' || name === 'plt';
-          if (!isHelper && (knownVars.has(name) || hasDirectColon)) {
-            out += `_m_get(${name}, ${rewrittenArgs.join(', ')})`;
-          } else {
-            out += `${name}(${rewrittenArgs.join(', ')})`;
-          }
-          i = p;
-          continue;
+          j = p;
         }
 
-        out += name;
-        i = j;
-        continue;
-      }
-
-      out += ch;
-      i++;
-    }
-
-    return out;
-  }
-
-  // Helper: convert standalone matrix multiplication A * B (not .*) outside strings into _m_mul(A, B)
-  // Helper: convert standalone matrix multiplication A * B (not .*) outside strings into _m_mul(A, B)
-  function rewriteMatrixMultiply(expr) {
-    // Tokenize into top-level operand/operator chunks while respecting strings and () / [] nesting
-    const tokens = [];
-    let i = 0;
-    while (i < expr.length) {
-      const ch = expr[i];
-      if (/\s/.test(ch)) { i++; continue; }
-
-      // Keep string literals intact as single tokens
-      if (ch === "'" || ch === '"') {
-        let j = i + 1;
-        while (j < expr.length && expr[j] !== ch) j++;
-        if (j < expr.length) j++;
         tokens.push(expr.slice(i, j));
         i = j;
-        continue;
       }
 
-      // Multi-char operators: **, .*, ./, .^, ==, !=, <=, >=
-      const two = expr.slice(i, i + 2);
-      if (['**', '.*', './', '.^', '==', '!=', '<=', '>='].includes(two)) {
-        tokens.push(two);
-        i += 2;
-        continue;
-      }
-
-      // Single-char operators (including standalone '.')
-      if ('+-*/^=<>(),;.'.includes(ch)) {
-        tokens.push(ch);
-        i++;
-        continue;
-      }
-
-      // Numeric literal (allows decimal point like 3.14 or scientific notation 1e-5)
-      if (/[0-9]/.test(ch)) {
-        let j = i;
-        while (j < expr.length && /[0-9.]/.test(expr[j])) j++;
-        if (j < expr.length && /[eE]/.test(expr[j])) {
-          j++;
-          if (j < expr.length && /[+-]/.test(expr[j])) j++;
-          while (j < expr.length && /[0-9]/.test(expr[j])) j++;
-        }
-        tokens.push(expr.slice(i, j));
-        i = j;
-        continue;
-      }
-
-      // Identifier (stops before '.' so '.*' and './' stay intact as 2-char operators)
-      let j = i;
-      while (j < expr.length && !/[\s.+\-*/^=<>(),;'"]/.test(expr[j])) {
-        j++;
-      }
-
-      // Attach any immediately following attribute accesses (.attr) and balanced (...) or [...]
-      while (j < expr.length && (expr[j] === '(' || expr[j] === '[' || (expr[j] === '.' && /[A-Za-z_]/.test(expr[j + 1] || '')))) {
-        if (expr[j] === '.') {
-          j++;
-          while (j < expr.length && /\w/.test(expr[j])) j++;
-          continue;
-        }
-        const open = expr[j], close = open === '(' ? ')' : ']';
-        let depth = 1, p = j + 1, inS = false, sCh = '';
-        while (p < expr.length && depth > 0) {
-          const c = expr[p];
-          if (!inS && (c === "'" || c === '"')) { inS = true; sCh = c; }
-          else if (inS && c === sCh) { inS = false; }
-          else if (!inS) {
-            if (c === open) depth++;
-            else if (c === close) depth--;
-          }
-          p++;
-        }
-        j = p;
-      }
-
-      tokens.push(expr.slice(i, j));
-      i = j;
-    }
-
-    // Fold left-to-right standalone '*' tokens between operands
-    const out = [];
-    for (let t = 0; t < tokens.length; t++) {
-      if (tokens[t] === '*' && out.length > 0 && t + 1 < tokens.length) {
-        const left = out.pop();
-        const right = rewriteMatrixMultiply(tokens[t + 1]);
-        out.push(`_m_mul(${rewriteMatrixMultiply(left)}, ${right})`);
-        t++;
-      } else {
-        let tok = tokens[t];
-        // Recursively rewrite inside parenthesized sub-expressions or function arguments
-        if (tok.startsWith('(') && tok.endsWith(')')) {
-          tok = `(${rewriteMatrixMultiply(tok.slice(1, -1))})`;
-        } else if (tok.includes('(') && tok.endsWith(')')) {
-          const parenIdx = tok.indexOf('(');
-          const fn = tok.slice(0, parenIdx);
-          const innerArgs = splitTopLevel(tok.slice(parenIdx + 1, -1), ',')
-            .map(arg => rewriteMatrixMultiply(arg))
-            .join(', ');
-          tok = `${fn}(${innerArgs})`;
-        }
-        out.push(tok);
-      }
-    }
-    return out.join(' ');
-  }
-
-  function translateExpr(expr, knownVars) {
-    let e = convertMatlabMatrices(expr);
-    e = e
-      .replace(/\.\^/g, '**')
-      .replace(/\^/g, '**')
-      .replace(/\.\//g, '/')
-      .replace(/~=/g, '!=')
-      .replace(/&&/g, ' and ')
-      .replace(/\|\|/g, ' or ');
-    // Rewrite variable indexing BEFORE matrix multiplication so _m_get(...) is treated as a single operand
-    e = rewriteVariableIndexing(e, knownVars);
-    e = rewriteMatrixMultiply(e);
-    e = e.replace(/\.\*/g, '*');
-    return e;
-  }
-
-  // Join MATLAB line continuations (...) and strip % comments
-  const cleanedLines = [];
-  let carry = '';
-  for (let raw of String(matlabSrc || '').split('\n')) {
-    let stripped = '', inStr = false, strChar = '';
-    for (let i = 0; i < raw.length; i++) {
-      const ch = raw[i];
-      if (!inStr && (ch === "'" || ch === '"')) {
-        inStr = true; strChar = ch; stripped += ch;
-      } else if (inStr && ch === strChar) {
-        inStr = false; stripped += ch;
-      } else if (!inStr && ch === '%') {
-        break;
-      } else {
-        stripped += ch;
-      }
-    }
-    stripped = stripped.trim();
-    if (!stripped) continue;
-    if (stripped.endsWith('...')) {
-      carry += stripped.slice(0, -3).trim() + ' ';
-    } else {
-      cleanedLines.push((carry + stripped).trim());
-      carry = '';
-    }
-  }
-
-  const outLines = [preamble];
-  const knownVars = new Set();
-  let indent = 0;
-
-  for (const line of cleanedLines) {
-    // Split statements at top-level semicolons (ignoring ';' inside [...])
-    const stmts = splitTopLevel(line, ';');
-    for (let stmt of stmts) {
-      if (!stmt) continue;
-      if (/^(clear|clc|close\s+all)\b/i.test(stmt)) continue;
-
-      // Command syntax without parens: e.g., `figure`, `axis equal`, `grid on`, `hold on`
-      if (/^figure$/i.test(stmt)) {
-        outLines.push(`${'    '.repeat(indent)}figure()`);
-        continue;
-      }
-      const cmdMatch = stmt.match(/^(axis|grid|hold)\s+([A-Za-z0-9_.-]+)$/i);
-      if (cmdMatch) {
-        outLines.push(`${'    '.repeat(indent)}${cmdMatch[1].toLowerCase()}('${cmdMatch[2]}')`);
-        continue;
-      }
-
-      if (/^end\b/.test(stmt)) {
-        indent = Math.max(0, indent - 1);
-        continue;
-      }
-      if (/^else\b/.test(stmt)) {
-        outLines.push(`${'    '.repeat(Math.max(0, indent - 1))}else:`);
-        continue;
-      }
-      const elseifMatch = stmt.match(/^elseif\s+(.+)$/);
-      if (elseifMatch) {
-        outLines.push(`${'    '.repeat(Math.max(0, indent - 1))}elif ${translateExpr(elseifMatch[1], knownVars)}:`);
-        continue;
-      }
-      const ifMatch = stmt.match(/^if\s+(.+)$/);
-      if (ifMatch) {
-        outLines.push(`${'    '.repeat(indent)}if ${translateExpr(ifMatch[1], knownVars)}:`);
-        indent++;
-        continue;
-      }
-      const forMatch = stmt.match(/^for\s+([A-Za-z_]\w*)\s*=\s*([^:]+):([^:]+)(?::([^:]+))?$/);
-      if (forMatch) {
-        const [, v, a, b, c] = forMatch;
-        knownVars.add(v);
-        const pad = '    '.repeat(indent);
-        if (c !== undefined) {
-          outLines.push(`${pad}for ${v} in np.arange(${translateExpr(a, knownVars)}, (${translateExpr(c, knownVars)}) + (${translateExpr(b, knownVars)})*1e-9, ${translateExpr(b, knownVars)}):`);
+      const out = [];
+      for (let t = 0; t < tokens.length; t++) {
+        if (tokens[t] === '*' && out.length > 0 && t + 1 < tokens.length) {
+          const left = out.pop();
+          const right = rewriteMatrixMultiply(tokens[t + 1]);
+          out.push(`_m_mul(${rewriteMatrixMultiply(left)}, ${right})`);
+          t++;
         } else {
-          outLines.push(`${pad}for ${v} in np.arange(${translateExpr(a, knownVars)}, (${translateExpr(b, knownVars)}) + 1):`);
+          let tok = tokens[t];
+          if (tok.startsWith('(') && tok.endsWith(')')) {
+            tok = `(${rewriteMatrixMultiply(rewriteColonRanges(tok.slice(1, -1)))})`;
+          } else if (tok.includes('(') && tok.endsWith(')')) {
+            const parenIdx = tok.indexOf('(');
+            const fn = tok.slice(0, parenIdx);
+            const innerArgs = splitTopLevel(tok.slice(parenIdx + 1, -1), ',')
+              .map(arg => rewriteMatrixMultiply(rewriteColonRanges(arg)))
+              .join(', ');
+            tok = `${fn}(${innerArgs})`;
+          }
+          out.push(tok);
         }
-        indent++;
-        continue;
       }
-
-      // Indexed assignment: e.g., ENUpts(:,k) = thispt_enu;
-      const idxAssignMatch = stmt.match(/^([A-Za-z_]\w*)\s*\(([^=]+)\)\s*=\s*(.+)$/);
-      if (idxAssignMatch && !stmt.includes('==')) {
-        const [, varName, rawIdx, rhs] = idxAssignMatch;
-        knownVars.add(varName);
-        const args = splitTopLevel(rawIdx, ',').map(a => (a.trim() === ':' ? 'slice(None)' : translateExpr(a.trim(), knownVars)));
-        outLines.push(`${'    '.repeat(indent)}_m_set(${varName}, ${translateExpr(rhs, knownVars)}, ${args.join(', ')})`);
-        continue;
-      }
-
-      // Standard variable assignment: lhs = rhs
-      const assignMatch = stmt.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);
-      if (assignMatch && !stmt.includes('==')) {
-        const [, lhs, rhs] = assignMatch;
-        const pyRhs = translateExpr(rhs, knownVars);
-        knownVars.add(lhs);
-        outLines.push(`${'    '.repeat(indent)}${lhs} = ${pyRhs}`);
-        continue;
-      }
-
-      outLines.push(`${'    '.repeat(indent)}${translateExpr(stmt, knownVars)}`);
+      return out.join(' ');
     }
-  }
 
-  outLines.push('\nplt.tight_layout()\nplt.show()');
-  return outLines.join('\n');
-}
+    function translateExpr(expr, knownVars) {
+      let e = rewriteColonRanges(expr);
+      e = convertMatlabMatrices(e);
+      e = e
+        .replace(/\.\^/g, '**')
+        .replace(/\^/g, '**')
+        .replace(/\.\//g, '/')
+        .replace(/~=/g, '!=')
+        .replace(/&&/g, ' and ')
+        .replace(/\|\|/g, ' or ');
+      e = rewriteVariableIndexing(e, knownVars);
+      e = rewriteMatrixMultiply(e);
+      e = e.replace(/\.\*/g, '*');
+      return e;
+    }
+
+    const cleanedLines = [];
+    let carry = '';
+    for (let raw of String(matlabSrc || '').split('\n')) {
+      let stripped = '', inStr = false, strChar = '';
+      for (let i = 0; i < raw.length; i++) {
+        const ch = raw[i];
+        if (!inStr && (ch === "'" || ch === '"')) {
+          inStr = true; strChar = ch; stripped += ch;
+        } else if (inStr && ch === strChar) {
+          inStr = false; stripped += ch;
+        } else if (!inStr && ch === '%') {
+          break;
+        } else {
+          stripped += ch;
+        }
+      }
+      stripped = stripped.trim();
+      if (!stripped) continue;
+      if (stripped.endsWith('...')) {
+        carry += stripped.slice(0, -3).trim() + ' ';
+      } else {
+        cleanedLines.push((carry + stripped).trim());
+        carry = '';
+      }
+    }
+
+    const outLines = [preamble];
+    const knownVars = new Set();
+    let indent = 0;
+
+    for (const line of cleanedLines) {
+      const stmts = splitTopLevel(line, ';');
+      for (let stmt of stmts) {
+        if (!stmt) continue;
+        if (/^(clear|clc|close\s+all)\b/i.test(stmt)) continue;
+
+        if (/^figure$/i.test(stmt)) {
+          outLines.push(`${'    '.repeat(indent)}figure()`);
+          continue;
+        }
+        const cmdMatch = stmt.match(/^(axis|grid|hold)\s+([A-Za-z0-9_.-]+)$/i);
+        if (cmdMatch) {
+          outLines.push(`${'    '.repeat(indent)}${cmdMatch[1].toLowerCase()}('${cmdMatch[2]}')`);
+          continue;
+        }
+
+        if (/^end\b/.test(stmt)) {
+          indent = Math.max(0, indent - 1);
+          continue;
+        }
+        if (/^else\b/.test(stmt)) {
+          outLines.push(`${'    '.repeat(Math.max(0, indent - 1))}else:`);
+          continue;
+        }
+        const elseifMatch = stmt.match(/^elseif\s+(.+)$/);
+        if (elseifMatch) {
+          outLines.push(`${'    '.repeat(Math.max(0, indent - 1))}elif ${translateExpr(elseifMatch[1], knownVars)}:`);
+          continue;
+        }
+        const ifMatch = stmt.match(/^if\s+(.+)$/);
+        if (ifMatch) {
+          outLines.push(`${'    '.repeat(indent)}if ${translateExpr(ifMatch[1], knownVars)}:`);
+          indent++;
+          continue;
+        }
+        const forMatch = stmt.match(/^for\s+([A-Za-z_]\w*)\s*=\s*([^:]+):([^:]+)(?::([^:]+))?$/);
+        if (forMatch) {
+          const [, v, a, b, c] = forMatch;
+          knownVars.add(v);
+          const pad = '    '.repeat(indent);
+          if (c !== undefined) {
+            outLines.push(`${pad}for ${v} in np.arange(${translateExpr(a, knownVars)}, (${translateExpr(c, knownVars)}) + (${translateExpr(b, knownVars)})*1e-9, ${translateExpr(b, knownVars)}):`);
+          } else {
+            outLines.push(`${pad}for ${v} in np.arange(${translateExpr(a, knownVars)}, (${translateExpr(b, knownVars)}) + 1):`);
+          }
+          indent++;
+          continue;
+        }
+
+        const idxAssignMatch = stmt.match(/^([A-Za-z_]\w*)\s*\(([^=]+)\)\s*=\s*(.+)$/);
+        if (idxAssignMatch && !stmt.includes('==')) {
+          const [, varName, rawIdx, rhs] = idxAssignMatch;
+          knownVars.add(varName);
+          const args = splitTopLevel(rawIdx, ',').map(a => (a.trim() === ':' ? 'slice(None)' : translateExpr(a.trim(), knownVars)));
+          outLines.push(`${'    '.repeat(indent)}_m_set(${varName}, ${translateExpr(rhs, knownVars)}, ${args.join(', ')})`);
+          continue;
+        }
+
+        const assignMatch = stmt.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);
+        if (assignMatch && !stmt.includes('==')) {
+          const [, lhs, rhs] = assignMatch;
+          const pyRhs = translateExpr(rhs, knownVars);
+          knownVars.add(lhs);
+          outLines.push(`${'    '.repeat(indent)}${lhs} = ${pyRhs}`);
+          continue;
+        }
+
+        outLines.push(`${'    '.repeat(indent)}${translateExpr(stmt, knownVars)}`);
+      }
+    }
+
+    outLines.push('\nplt.tight_layout()\nplt.show()');
+    return outLines.join('\n');
+  }
 
     async function runLiveCodeCard(card, btnEl) {
       if (!card) return;
