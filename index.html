@@ -4911,15 +4911,90 @@ sys.modules['control.matlab'] = _ctrl
   }
 
   // Helper: convert standalone matrix multiplication A * B (not .*) into _m_mul(A, B)
+  // Helper: convert standalone matrix multiplication A * B (not .*) outside strings into _m_mul(A, B)
   function rewriteMatrixMultiply(expr) {
-    // Protect ** and .* first
-    let s = expr.replace(/\*\*/g, '__POW__').replace(/\.\*/g, '__EMUL__');
-    // Repeatedly fold left-to-right binary * outside strings
-    const mulRx = /([A-Za-z0-9_\)\]]+)\s*\*\s*([A-Za-z0-9_\(\[]+(?:\([^()]*\))?)/;
-    while (mulRx.test(s)) {
-      s = s.replace(mulRx, '_m_mul($1, $2)');
+    // Tokenize into top-level operand/operator chunks while respecting strings and () / [] nesting
+    const tokens = [];
+    let i = 0;
+    while (i < expr.length) {
+      const ch = expr[i];
+      if (/\s/.test(ch)) { i++; continue; }
+
+      // Keep string literals intact as single tokens
+      if (ch === "'" || ch === '"') {
+        let j = i + 1;
+        while (j < expr.length && expr[j] !== ch) j++;
+        if (j < expr.length) j++;
+        tokens.push(expr.slice(i, j));
+        i = j;
+        continue;
+      }
+
+      // Multi-char operators: **, .*, ./, .^, ==, !=, <=, >=
+      const two = expr.slice(i, i + 2);
+      if (['**', '.*', './', '.^', '==', '!=', '<=', '>='].includes(two)) {
+        tokens.push(two);
+        i += 2;
+        continue;
+      }
+
+      // Single-char operators
+      if ('+-*/^=<>(),;'.includes(ch)) {
+        tokens.push(ch);
+        i++;
+        continue;
+      }
+
+      // Identifier or number (including attached function/index calls like _m_get(a, 1))
+      let j = i;
+      while (j < expr.length && !/[\s+\-*/^=<>(),;'"]/.test(expr[j])) {
+        j++;
+      }
+      // Attach any immediately following balanced (...) or [...]
+      while (j < expr.length && (expr[j] === '(' || expr[j] === '[')) {
+        const open = expr[j], close = open === '(' ? ')' : ']';
+        let depth = 1, p = j + 1, inS = false, sCh = '';
+        while (p < expr.length && depth > 0) {
+          const c = expr[p];
+          if (!inS && (c === "'" || c === '"')) { inS = true; sCh = c; }
+          else if (inS && c === sCh) { inS = false; }
+          else if (!inS) {
+            if (c === open) depth++;
+            else if (c === close) depth--;
+          }
+          p++;
+        }
+        j = p;
+      }
+      tokens.push(expr.slice(i, j));
+      i = j;
     }
-    return s.replace(/__EMUL__/g, '*').replace(/__POW__/g, '**');
+
+    // Fold left-to-right standalone '*' tokens between operands
+    const out = [];
+    for (let t = 0; t < tokens.length; t++) {
+      if (tokens[t] === '*' && out.length > 0 && t + 1 < tokens.length) {
+        const left = out.pop();
+        const right = rewriteMatrixMultiply(tokens[t + 1]);
+        out.push(`_m_mul(${rewriteMatrixMultiply(left)}, ${right})`);
+        t++;
+      } else {
+        let tok = tokens[t];
+        // Recursively rewrite inside parenthesized sub-expressions
+        if (tok.startsWith('(') && tok.endsWith(')')) {
+          tok = `(${rewriteMatrixMultiply(tok.slice(1, -1))})`;
+        } else if (tok.includes('(') && tok.endsWith(')')) {
+          const parenIdx = tok.indexOf('(');
+          const fn = tok.slice(0, parenIdx);
+          const innerArgs = splitTopLevel(tok.slice(parenIdx + 1, -1), ',')
+            .map(arg => rewriteMatrixMultiply(arg))
+            .join(', ');
+          tok = `${fn}(${innerArgs})`;
+        }
+        out.push(tok);
+      }
+    }
+    return out.join(' ');
   }
 
   function translateExpr(expr, knownVars) {
@@ -4931,8 +5006,10 @@ sys.modules['control.matlab'] = _ctrl
       .replace(/~=/g, '!=')
       .replace(/&&/g, ' and ')
       .replace(/\|\|/g, ' or ');
-    e = rewriteMatrixMultiply(e);
+    // Rewrite variable indexing BEFORE matrix multiplication so _m_get(...) is treated as a single operand
     e = rewriteVariableIndexing(e, knownVars);
+    e = rewriteMatrixMultiply(e);
+    e = e.replace(/\.\*/g, '*');
     return e;
   }
 
