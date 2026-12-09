@@ -4663,142 +4663,364 @@ sys.modules['control.matlab'] = _ctrl
     }
 
     function transpileMatlabToPythonBridge(matlabSrc) {
-      const preamble = [
-        'import numpy as np',
-        'import scipy',
-        'import scipy.signal as signal',
-        'import scipy.linalg as linalg',
-        'import control as ct',
-        'from control import tf, ss, zpk, series, parallel, feedback, pole, zero, dcgain, damp, step, impulse, lsim, bode, nyquist, margin, place, lqr, c2d',
-        'import matplotlib.pyplot as plt',
-        'from numpy import sin, cos, tan, arcsin as asin, arccos as acos, arctan as atan, arctan2 as atan2, sqrt, exp, log, log10, abs, pi, linspace, logspace, zeros, ones, eye, diag, dot, cross',
-        'def disp(x): print(x)',
-        'import csv',
-        'from types import SimpleNamespace',
-        'def readtable(filename):',
-        '    with open(filename, "r", encoding="utf-8-sig") as f:',
-        '        reader = csv.DictReader(f)',
-        '        cols = {k.strip(): [] for k in (reader.fieldnames or [])}',
-        '        for row in reader:',
-        '            for k, v in row.items():',
-        '                key = k.strip()',
-        '                try: cols[key].append(float(v))',
-        '                except (ValueError, TypeError): cols[key].append(v)',
-        '    return SimpleNamespace(**{k: np.array(v) if (v and isinstance(v[0], float)) else v for k, v in cols.items()})',
-        'def dlmread(filename, delimiter=",", skiprows=0):',
-        '    return np.loadtxt(filename, delimiter=delimiter, skiprows=int(skiprows))',
-        'def fprintf(fmt, *args): print(fmt % args if args else fmt, end="")',
-        'def figure(*args, **kwargs): plt.figure(figsize=(6.2, 3.0), dpi=130)',
-        'def hold(mode="on"): pass',
-        'def grid(mode="on"): plt.grid(str(mode).lower() != "off", alpha=0.35)',
-        'def xlabel(s): plt.xlabel(s)',
-        'def ylabel(s): plt.ylabel(s)',
-        'def title(s): plt.title(s)',
-        'def legend(*args): plt.legend(list(args))',
-        'def xlim(lim): plt.xlim(lim)',
-        'def ylim(lim): plt.ylim(lim)',
-        'def subplot(r, c, idx): plt.subplot(int(r), int(c), int(idx))',
-        'def _m_plot(*args):',
-        '    clean = []',
-        '    i = 0',
-        '    kw = {}',
-        '    while i < len(args):',
-        '        a = args[i]',
-        '        if isinstance(a, str) and a.lower() == "color" and i + 1 < len(args):',
-        '            kw["color"] = args[i+1]; i += 2; continue',
-        '        if isinstance(a, str) and a.lower() == "linewidth" and i + 1 < len(args):',
-        '            kw["lw"] = args[i+1]; i += 2; continue',
-        '        clean.append(a); i += 1',
-        '    plt.plot(*clean, **kw)',
-        'plot = _m_plot',
-        ''
-      ].join('\n');
+  const preamble = [
+    'import numpy as np',
+    'import scipy',
+    'import scipy.signal as signal',
+    'import scipy.linalg as linalg',
+    'import control as ct',
+    'from control import tf, ss, zpk, series, parallel, feedback, pole, zero, dcgain, damp, step, impulse, lsim, bode, nyquist, margin, place, lqr, c2d',
+    'import matplotlib.pyplot as plt',
+    'from numpy import sin, cos, tan, arcsin as asin, arccos as acos, arctan as atan, arctan2 as atan2, sqrt, exp, log, log10, abs, pi, linspace, logspace, eye, diag, dot, cross',
+    'def cosd(x): return np.cos(np.deg2rad(x))',
+    'def sind(x): return np.sin(np.deg2rad(x))',
+    'def tand(x): return np.tan(np.deg2rad(x))',
+    'def zeros(*shape):',
+    '    if len(shape) == 1: return np.zeros((int(shape[0]), int(shape[0])))',
+    '    return np.zeros(tuple(int(s) for s in shape))',
+    'def ones(*shape):',
+    '    if len(shape) == 1: return np.ones((int(shape[0]), int(shape[0])))',
+    '    return np.ones(tuple(int(s) for s in shape))',
+    'def length(x):',
+    '    arr = np.asarray(x)',
+    '    return max(arr.shape) if arr.ndim > 0 else 1',
+    'def load(filename):',
+    '    return np.loadtxt(filename)',
+    'def disp(x): print(x)',
+    'import csv',
+    'from types import SimpleNamespace',
+    'def readtable(filename):',
+    '    with open(filename, "r", encoding="utf-8-sig") as f:',
+    '        reader = csv.DictReader(f)',
+    '        cols = {k.strip(): [] for k in (reader.fieldnames or [])}',
+    '        for row in reader:',
+    '            for k, v in row.items():',
+    '                key = k.strip()',
+    '                try: cols[key].append(float(v))',
+    '                except (ValueError, TypeError): cols[key].append(v)',
+    '    return SimpleNamespace(**{k: np.array(v) if (v and isinstance(v[0], float)) else v for k, v in cols.items()})',
+    'def dlmread(filename, delimiter=",", skiprows=0):',
+    '    return np.loadtxt(filename, delimiter=delimiter, skiprows=int(skiprows))',
+    'def fprintf(fmt, *args): print(fmt % args if args else fmt, end="")',
+    'def figure(*args, **kwargs): plt.figure(figsize=(6.2, 3.2), dpi=130)',
+    'def hold(mode="on"): pass',
+    'def grid(mode="on"): plt.grid(str(mode).lower() != "off", alpha=0.35)',
+    'def xlabel(s): plt.xlabel(s)',
+    'def ylabel(s): plt.ylabel(s)',
+    'def zlabel(s): plt.gca().set_zlabel(s)',
+    'def title(s): plt.title(s)',
+    'def legend(*args): plt.legend(list(args))',
+    'def xlim(lim): plt.xlim(lim)',
+    'def ylim(lim): plt.ylim(lim)',
+    'def axis(mode="equal"):',
+    '    ax = plt.gca()',
+    '    if hasattr(ax, "set_box_aspect") and hasattr(ax, "get_zlim"):',
+    '        ax.set_box_aspect([1, 1, 1])',
+    '    else:',
+    '        plt.axis(mode)',
+    'def subplot(r, c, idx): plt.subplot(int(r), int(c), int(idx))',
+    'def _m_plot(*args):',
+    '    clean, kw, i = [], {}, 0',
+    '    while i < len(args):',
+    '        a = args[i]',
+    '        if isinstance(a, str) and a.lower() == "color" and i + 1 < len(args):',
+    '            kw["color"] = args[i+1]; i += 2; continue',
+    '        if isinstance(a, str) and a.lower() == "linewidth" and i + 1 < len(args):',
+    '            kw["lw"] = args[i+1]; i += 2; continue',
+    '        clean.append(a); i += 1',
+    '    plt.plot(*clean, **kw)',
+    'plot = _m_plot',
+    'def plot3(x, y, z, *args):',
+    '    fig = plt.gcf()',
+    '    ax = fig.add_subplot(111, projection="3d") if not fig.axes or not hasattr(fig.axes[0], "plot3D") else fig.gca()',
+    '    ax.plot(x, y, z, *args)',
+    'def _m_idx(val):',
+    '    if isinstance(val, slice): return val',
+    '    if isinstance(val, (int, np.integer)): return int(val) - 1 if val > 0 else int(val)',
+    '    arr = np.asarray(val)',
+    '    return arr - 1 if np.issubdtype(arr.dtype, np.integer) else arr',
+    'def _m_get(arr, *indices):',
+    '    a = np.asarray(arr)',
+    '    if len(indices) == 1:',
+    '        idx = _m_idx(indices[0])',
+    '        return a.ravel(order="F")[idx] if a.ndim > 1 else a[idx]',
+    '    return a[tuple(_m_idx(i) for i in indices)]',
+    'def _m_set(arr, val, *indices):',
+    '    a = np.asarray(arr)',
+    '    v = np.asarray(val)',
+    '    idx = tuple(_m_idx(i) for i in indices) if len(indices) > 1 else _m_idx(indices[0])',
+    '    if v.ndim == 2 and v.shape[1] == 1 and a[idx].ndim == 1:',
+    '        v = v.ravel()',
+    '    a[idx] = v',
+    'def _m_mul(a, b):',
+    '    if np.ndim(a) == 2 and np.ndim(b) == 2: return a @ b',
+    '    return a * b',
+    ''
+  ].join('\n');
 
-      const lines = String(matlabSrc || '').split('\n');
-      const outLines = [preamble];
-      let indent = 0;
-
-      for (let raw of lines) {
-        let line = '';
-        let inStr = false;
-        let strChar = '';
-        for (let i = 0; i < raw.length; i++) {
-          const ch = raw[i];
-          if (!inStr && (ch === "'" || ch === '"')) {
-            inStr = true; strChar = ch; line += ch;
-          } else if (inStr && ch === strChar) {
-            inStr = false; line += ch;
-          } else if (!inStr && ch === '%') {
-            break;
-          } else {
-            line += ch;
-          }
+  // Helper: split top-level string by delimiter (ignoring brackets, parens, strings)
+  function splitTopLevel(str, delim) {
+    const parts = [];
+    let depth = 0, inStr = false, strCh = '', cur = '';
+    for (let i = 0; i < str.length; i++) {
+      const ch = str[i];
+      if (!inStr && (ch === "'" || ch === '"')) {
+        inStr = true; strCh = ch; cur += ch;
+      } else if (inStr && ch === strCh) {
+        inStr = false; cur += ch;
+      } else if (!inStr) {
+        if (ch === '(' || ch === '[' || ch === '{') depth++;
+        else if (ch === ')' || ch === ']' || ch === '}') depth--;
+        if (depth === 0 && ch === delim) {
+          parts.push(cur.trim());
+          cur = '';
+          continue;
         }
-        line = line.trim();
-        if (!line) continue;
+        cur += ch;
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur.trim()) parts.push(cur.trim());
+    return parts;
+  }
 
-        const stmts = line.split(';').map(s => s.trim()).filter(Boolean);
-        for (let stmt of stmts) {
-          if (/^(clear|clc|close\s+all)\b/i.test(stmt)) continue;
-
-          if (/^end\b/.test(stmt)) {
-            indent = Math.max(0, indent - 1);
-            continue;
+  // Helper: convert MATLAB [ ... ] matrix literals into np.array(...)
+  function convertMatlabMatrices(expr) {
+    let out = '', i = 0;
+    while (i < expr.length) {
+      if (expr[i] === "'" || expr[i] === '"') {
+        const q = expr[i];
+        out += q; i++;
+        while (i < expr.length && expr[i] !== q) { out += expr[i]; i++; }
+        if (i < expr.length) { out += expr[i]; i++; }
+        continue;
+      }
+      if (expr[i] === '[') {
+        let depth = 1, j = i + 1, inS = false, sCh = '';
+        while (j < expr.length && depth > 0) {
+          const c = expr[j];
+          if (!inS && (c === "'" || c === '"')) { inS = true; sCh = c; }
+          else if (inS && c === sCh) { inS = false; }
+          else if (!inS) {
+            if (c === '[') depth++;
+            else if (c === ']') depth--;
           }
-          if (/^else\b/.test(stmt)) {
-            const pad = '    '.repeat(Math.max(0, indent - 1));
-            outLines.push(`${pad}else:`);
-            continue;
-          }
-          const elseifMatch = stmt.match(/^elseif\s+(.+)$/);
-          if (elseifMatch) {
-            const pad = '    '.repeat(Math.max(0, indent - 1));
-            outLines.push(`${pad}elif ${elseifMatch[1].replace(/~=/g, '!=').replace(/&&/g, ' and ').replace(/\|\|/g, ' or ')}:`);
-            continue;
-          }
-          const ifMatch = stmt.match(/^if\s+(.+)$/);
-          if (ifMatch) {
-            const pad = '    '.repeat(indent);
-            outLines.push(`${pad}if ${ifMatch[1].replace(/~=/g, '!=').replace(/&&/g, ' and ').replace(/\|\|/g, ' or ')}:`);
-            indent++;
-            continue;
-          }
-          const forMatch = stmt.match(/^for\s+([A-Za-z_]\w*)\s*=\s*([^:]+):([^:]+)(?::([^:]+))?$/);
-          if (forMatch) {
-            const [, v, a, b, c] = forMatch;
-            const pad = '    '.repeat(indent);
-            if (c !== undefined) {
-              outLines.push(`${pad}for ${v} in np.arange(${a}, (${c}) + (${b})*1e-9, ${b}):`);
-            } else {
-              outLines.push(`${pad}for ${v} in np.arange(${a}, (${b}) + 1):`);
-            }
-            indent++;
-            continue;
-          }
-
-          let pyStmt = stmt
-            .replace(/\.\^/g, '**')
-            .replace(/\^/g, '**')
-            .replace(/\.\*/g, '*')
-            .replace(/\.\//g, '/')
-            .replace(/~=/g, '!=')
-            .replace(/&&/g, ' and ')
-            .replace(/\|\|/g, ' or ');
-
-          pyStmt = pyStmt.replace(/\[([^\[\]]+)\]/g, (_, inner) => {
-            if (inner.includes(',')) return `[${inner}]`;
-            const parts = inner.trim().split(/\s+/);
-            return parts.length > 1 ? `[${parts.join(', ')}]` : `[${inner}]`;
+          j++;
+        }
+        const inner = expr.slice(i + 1, j - 1).trim();
+        if (!inner) {
+          out += 'np.array([])';
+        } else {
+          const rows = splitTopLevel(inner, ';');
+          const pyRows = rows.map(r => {
+            const cols = r.includes(',')
+              ? splitTopLevel(r, ',')
+              : r.trim().split(/\s+/).filter(Boolean);
+            return `[${cols.join(', ')}]`;
           });
-
-          const pad = '    '.repeat(indent);
-          outLines.push(`${pad}${pyStmt}`);
+          out += rows.length > 1
+            ? `np.array([${pyRows.join(', ')}], dtype=float)`
+            : `np.array(${pyRows[0]}, dtype=float)`;
         }
+        i = j;
+        continue;
+      }
+      out += expr[i];
+      i++;
+    }
+    return out;
+  }
+
+  // Helper: rewrite var(i, j) -> _m_get(var, i, j) for known variables or ':' slices
+  function rewriteVariableIndexing(expr, knownVars) {
+    let result = expr;
+    let changed = true;
+    while (changed) {
+      changed = false;
+      result = result.replace(/\b([A-Za-z_]\w*)\s*\(/g, (match, name, offset) => {
+        if (name.startsWith('_m_') || name === 'np' || name === 'plt') return match;
+        // Find matching closing paren
+        let depth = 1, p = offset + match.length, inS = false, sCh = '';
+        while (p < result.length && depth > 0) {
+          const c = result[p];
+          if (!inS && (c === "'" || c === '"')) { inS = true; sCh = c; }
+          else if (inS && c === sCh) { inS = false; }
+          else if (!inS) {
+            if (c === '(') depth++;
+            else if (c === ')') depth--;
+          }
+          p++;
+        }
+        const argStr = result.slice(offset + match.length, p - 1);
+        const args = splitTopLevel(argStr, ',');
+        const hasColon = args.some(a => a.trim() === ':');
+        if (knownVars.has(name) || hasColon) {
+          const pyArgs = args.map(a => (a.trim() === ':' ? 'slice(None)' : a.trim()));
+          changed = true;
+          const tail = result.slice(p);
+          return `_m_get(${name}, ${pyArgs.join(', ')})__SPLIT__${tail}`;
+        }
+        return match;
+      });
+      if (result.includes('__SPLIT__')) {
+        // Clean up the single replacement pass cleanly
+        const idx = result.indexOf('__SPLIT__');
+        const before = result.slice(0, idx);
+        const after = result.slice(idx + '__SPLIT__'.length);
+        // Strip the original unconsumed args + ')' that followed the matched prefix
+        let depth = 1, skip = 0, inS = false, sCh = '';
+        while (skip < after.length && depth > 0) {
+          const c = after[skip];
+          if (!inS && (c === "'" || c === '"')) { inS = true; sCh = c; }
+          else if (inS && c === sCh) { inS = false; }
+          else if (!inS) {
+            if (c === '(') depth++;
+            else if (c === ')') depth--;
+          }
+          skip++;
+        }
+        result = before + after.slice(skip);
+      }
+    }
+    return result;
+  }
+
+  // Helper: convert standalone matrix multiplication A * B (not .*) into _m_mul(A, B)
+  function rewriteMatrixMultiply(expr) {
+    // Protect ** and .* first
+    let s = expr.replace(/\*\*/g, '__POW__').replace(/\.\*/g, '__EMUL__');
+    // Repeatedly fold left-to-right binary * outside strings
+    const mulRx = /([A-Za-z0-9_\)\]]+)\s*\*\s*([A-Za-z0-9_\(\[]+(?:\([^()]*\))?)/;
+    while (mulRx.test(s)) {
+      s = s.replace(mulRx, '_m_mul($1, $2)');
+    }
+    return s.replace(/__EMUL__/g, '*').replace(/__POW__/g, '**');
+  }
+
+  function translateExpr(expr, knownVars) {
+    let e = convertMatlabMatrices(expr);
+    e = e
+      .replace(/\.\^/g, '**')
+      .replace(/\^/g, '**')
+      .replace(/\.\//g, '/')
+      .replace(/~=/g, '!=')
+      .replace(/&&/g, ' and ')
+      .replace(/\|\|/g, ' or ');
+    e = rewriteMatrixMultiply(e);
+    e = rewriteVariableIndexing(e, knownVars);
+    return e;
+  }
+
+  // Join MATLAB line continuations (...) and strip % comments
+  const cleanedLines = [];
+  let carry = '';
+  for (let raw of String(matlabSrc || '').split('\n')) {
+    let stripped = '', inStr = false, strChar = '';
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (!inStr && (ch === "'" || ch === '"')) {
+        inStr = true; strChar = ch; stripped += ch;
+      } else if (inStr && ch === strChar) {
+        inStr = false; stripped += ch;
+      } else if (!inStr && ch === '%') {
+        break;
+      } else {
+        stripped += ch;
+      }
+    }
+    stripped = stripped.trim();
+    if (!stripped) continue;
+    if (stripped.endsWith('...')) {
+      carry += stripped.slice(0, -3).trim() + ' ';
+    } else {
+      cleanedLines.push((carry + stripped).trim());
+      carry = '';
+    }
+  }
+
+  const outLines = [preamble];
+  const knownVars = new Set();
+  let indent = 0;
+
+  for (const line of cleanedLines) {
+    // Split statements at top-level semicolons (ignoring ';' inside [...])
+    const stmts = splitTopLevel(line, ';');
+    for (let stmt of stmts) {
+      if (!stmt) continue;
+      if (/^(clear|clc|close\s+all)\b/i.test(stmt)) continue;
+
+      // Command syntax without parens: e.g., `figure`, `axis equal`, `grid on`, `hold on`
+      if (/^figure$/i.test(stmt)) {
+        outLines.push(`${'    '.repeat(indent)}figure()`);
+        continue;
+      }
+      const cmdMatch = stmt.match(/^(axis|grid|hold)\s+([A-Za-z0-9_.-]+)$/i);
+      if (cmdMatch) {
+        outLines.push(`${'    '.repeat(indent)}${cmdMatch[1].toLowerCase()}('${cmdMatch[2]}')`);
+        continue;
       }
 
-      outLines.push('\nplt.tight_layout()\nplt.show()');
-      return outLines.join('\n');
+      if (/^end\b/.test(stmt)) {
+        indent = Math.max(0, indent - 1);
+        continue;
+      }
+      if (/^else\b/.test(stmt)) {
+        outLines.push(`${'    '.repeat(Math.max(0, indent - 1))}else:`);
+        continue;
+      }
+      const elseifMatch = stmt.match(/^elseif\s+(.+)$/);
+      if (elseifMatch) {
+        outLines.push(`${'    '.repeat(Math.max(0, indent - 1))}elif ${translateExpr(elseifMatch[1], knownVars)}:`);
+        continue;
+      }
+      const ifMatch = stmt.match(/^if\s+(.+)$/);
+      if (ifMatch) {
+        outLines.push(`${'    '.repeat(indent)}if ${translateExpr(ifMatch[1], knownVars)}:`);
+        indent++;
+        continue;
+      }
+      const forMatch = stmt.match(/^for\s+([A-Za-z_]\w*)\s*=\s*([^:]+):([^:]+)(?::([^:]+))?$/);
+      if (forMatch) {
+        const [, v, a, b, c] = forMatch;
+        knownVars.add(v);
+        const pad = '    '.repeat(indent);
+        if (c !== undefined) {
+          outLines.push(`${pad}for ${v} in np.arange(${translateExpr(a, knownVars)}, (${translateExpr(c, knownVars)}) + (${translateExpr(b, knownVars)})*1e-9, ${translateExpr(b, knownVars)}):`);
+        } else {
+          outLines.push(`${pad}for ${v} in np.arange(${translateExpr(a, knownVars)}, (${translateExpr(b, knownVars)}) + 1):`);
+        }
+        indent++;
+        continue;
+      }
+
+      // Indexed assignment: e.g., ENUpts(:,k) = thispt_enu;
+      const idxAssignMatch = stmt.match(/^([A-Za-z_]\w*)\s*\(([^=]+)\)\s*=\s*(.+)$/);
+      if (idxAssignMatch && !stmt.includes('==')) {
+        const [, varName, rawIdx, rhs] = idxAssignMatch;
+        knownVars.add(varName);
+        const args = splitTopLevel(rawIdx, ',').map(a => (a.trim() === ':' ? 'slice(None)' : translateExpr(a.trim(), knownVars)));
+        outLines.push(`${'    '.repeat(indent)}_m_set(${varName}, ${translateExpr(rhs, knownVars)}, ${args.join(', ')})`);
+        continue;
+      }
+
+      // Standard variable assignment: lhs = rhs
+      const assignMatch = stmt.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);
+      if (assignMatch && !stmt.includes('==')) {
+        const [, lhs, rhs] = assignMatch;
+        const pyRhs = translateExpr(rhs, knownVars);
+        knownVars.add(lhs);
+        outLines.push(`${'    '.repeat(indent)}${lhs} = ${pyRhs}`);
+        continue;
+      }
+
+      outLines.push(`${'    '.repeat(indent)}${translateExpr(stmt, knownVars)}`);
     }
+  }
+
+  outLines.push('\nplt.tight_layout()\nplt.show()');
+  return outLines.join('\n');
+}
 
     async function runLiveCodeCard(card, btnEl) {
       if (!card) return;
