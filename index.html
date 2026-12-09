@@ -725,6 +725,15 @@
       .print-slide-page .no-print {
         display: none !important;
       }
+      .print-slide-page .card-code {
+        background: #f8fafc !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      .print-slide-page .card-code pre {
+        background: #f1f5f9 !important;
+        color: #0f172a !important;
+        border-bottom: 1px solid #cbd5e1 !important;
+      }
     }
   </style>
 </head>
@@ -6220,26 +6229,65 @@ json.dumps({
               img.style.clipPath = `inset(${c.top || 0}% ${c.right || 0}% ${c.bottom || 0}% ${c.left || 0}%)`;
             }
             body.appendChild(img);
-          } else if (card.type === 'code') {
+          } } else if (card.type === 'code') {
+            cloneCard.style.overflow = 'hidden';
+
+            // 1. Build a self-contained downloadable bundle (code + any attached data files)
+            const lang = card.language || 'Python';
+            const ext = lang.toUpperCase() === 'MATLAB' ? 'm' : (lang.toUpperCase() === 'C++' ? 'cpp' : 'py');
+            const baseName = (card.title || 'script').replace(/[^a-z0-9_-]/gi, '_').toLowerCase();
+            const hasDataFiles = Array.isArray(card.dataFiles) && card.dataFiles.length > 0;
+
+            let bundleText = card.code || '';
+            let downloadName = `${baseName}.${ext}`;
+            if (hasDataFiles) {
+              // Package code + embedded data files into a clean multi-section archive file
+              const fileSections = card.dataFiles.map(df =>
+                `\n\n==================== FILE: ${df.name} ====================\n${df.content || ''}`
+              ).join('');
+              bundleText = `==================== FILE: ${baseName}.${ext} ====================\n${card.code || ''}${fileSections}`;
+              downloadName = `${baseName}_bundle.txt`;
+            }
+            const dataUri = 'data:text/plain;charset=utf-8,' + encodeURIComponent(bundleText);
+
+            // 2. Print header with clickable PDF hyperlink
+            const printHeader = document.createElement('div');
+            printHeader.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:#e2e8f0;border-bottom:1px solid #cbd5e1;font-size:10px;font-weight:700;color:#0f172a;shrink:0;';
+            const filesNote = hasDataFiles ? ` (+${card.dataFiles.length} data file${card.dataFiles.length > 1 ? 's' : ''})` : '';
+            printHeader.innerHTML = `
+              <span>${escapeHtml(card.title || 'Code')} [${escapeHtml(lang)}]${escapeHtml(filesNote)}</span>
+              <a href="${dataUri}" download="${escapeHtml(downloadName)}" style="color:#800000;text-decoration:underline;font-weight:800;">⬇ Download Full Code${hasDataFiles ? ' & Data' : ''}</a>
+            `;
+            body.appendChild(printHeader);
+
+            // 3. Visible code snippet (truncated cleanly if long so plot/output still fits on slide)
             if (!card.hideInput) {
+              const lines = (card.code || '').split('\n');
+              const maxLines = card.outputImage ? 14 : 28;
+              const truncated = lines.length > maxLines;
+              const shownCode = truncated
+                ? lines.slice(0, maxLines).join('\n') + `\n# ... (${lines.length - maxLines} more lines — click Download link above)`
+                : (card.code || '');
+
               const pre = document.createElement('pre');
-              pre.className = 'p-3 bg-slate-900 text-slate-100 font-mono text-[11px] whitespace-pre-wrap flex-1';
-              pre.textContent = card.code || '';
+              pre.style.cssText = 'margin:0;padding:6px 8px;background:#f8fafc;color:#0f172a;font-family:"JetBrains Mono",monospace;font-size:9.5px;line-height:1.35;white-space:pre-wrap;word-break:break-word;overflow:hidden;flex:1 1 auto;';
+              pre.textContent = shownCode;
               body.appendChild(pre);
             }
+
+            // 4. Console output & plot image
             if (card.outputText) {
               const outTxt = document.createElement('div');
-              outTxt.className = 'px-3 py-1.5 bg-slate-950 text-emerald-300 font-mono text-[10px] whitespace-pre-wrap';
+              outTxt.style.cssText = 'padding:4px 8px;background:#f1f5f9;color:#065f46;border-top:1px solid #cbd5e1;font-family:"JetBrains Mono",monospace;font-size:9px;white-space:pre-wrap;max-height:54px;overflow:hidden;shrink:0;';
               outTxt.textContent = card.outputText;
               body.appendChild(outTxt);
             }
             if (card.outputImage) {
               const outImg = document.createElement('img');
               outImg.src = card.outputImage;
-              outImg.className = `${card.hideInput ? 'max-h-full' : 'max-h-48'} w-auto object-contain mx-auto my-1`;
+              outImg.style.cssText = `display:block;width:auto;max-width:96%;max-height:${card.hideInput ? '88%' : '46%'};object-fit:contain;margin:4px auto;shrink:0;`;
               body.appendChild(outImg);
-            }
-          } else if (card.type === 'svg') {
+            } else if (card.type === 'svg') {
             body.innerHTML = card.svgMarkup || '';
           } else if (card.type === 'iframe') {
             if (card.previewImage) {
