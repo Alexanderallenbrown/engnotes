@@ -1678,6 +1678,49 @@
       }
     }
 
+    function downloadCardAssets(card) {
+  if (!card) return;
+
+  const triggerBlobDownload = (content, filename, mimeType = 'text/plain;charset=utf-8') => {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  // 1. Download the script (.py, .m, .js, etc.)
+  if (card.code) {
+    const extMap = { python: 'py', matlab: 'm', javascript: 'js', julia: 'jl', r: 'R' };
+    const lang = (card.language || 'txt').toLowerCase();
+    const ext = extMap[lang] || lang;
+    const baseName = (card.title || card.id || 'script')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '_')
+      .replace(/^_|_$/g, '');
+    triggerBlobDownload(card.code, `${baseName}.${ext}`);
+  }
+
+  // 2. Download each attached data file (CSV, TXT, JSON, etc.)
+  if (Array.isArray(card.dataFiles)) {
+    card.dataFiles.forEach((df, idx) => {
+      const content = df.content ?? df.data ?? df.text;
+      if (content == null) return;
+      const fileName = df.name || df.filename || `data_${idx + 1}.csv`;
+      // Stagger slightly so browsers don't block multiple simultaneous downloads
+      setTimeout(() => {
+        triggerBlobDownload(
+          typeof content === 'string' ? content : JSON.stringify(content, null, 2),
+          fileName
+        );
+      }, (idx + 1) * 250);
+    });
+  }
+}
     async function initEngNotesApp() {
       try {
         let stored = await readNotebookFromIDB();
@@ -1710,6 +1753,35 @@
         fitActiveSlideToViewport();
 
         await autoDiscoverManifestIfFresh(hadExistingData);
+
+        // Check if the user arrived from a PDF "Download Script + Data" link
+        const params = new URLSearchParams(window.location.search);
+        const targetCardId = params.get('downloadCard');
+
+        if (targetCardId && appState?.notebook) {
+          // Search across all pages/sections in appState.notebook for the matching card ID
+          let matchedCard = null;
+          const pages = Array.isArray(appState.notebook)
+            ? appState.notebook
+            : (appState.notebook.pages || []);
+
+          for (const page of pages) {
+            const cards = page.cards || page.items || [];
+            matchedCard = cards.find(c => String(c.id) === String(targetCardId));
+            if (matchedCard) break;
+          }
+
+          if (matchedCard) {
+            downloadCardAssets(matchedCard);
+
+            // Optional: clean `downloadCard` out of the URL so refreshing doesn't re-download
+            params.delete('downloadCard');
+            const cleanQuery = params.toString();
+            const cleanUrl = `${window.location.pathname}${cleanQuery ? '?' + cleanQuery : ''}${window.location.hash}`;
+            window.history.replaceState({}, '', cleanUrl);
+          }
+        }
+
         saveNotebookToLocalStorage();
       } catch (err) {
         console.error('EngNotes startup recovery:', err);
@@ -6258,6 +6330,13 @@ json.dumps({
               <span>${escapeHtml(card.title || 'Code')} [${escapeHtml(lang)}]${escapeHtml(filesNote)}</span>
               <a href="${dataUri}" download="${escapeHtml(downloadName)}" style="color:#800000;text-decoration:underline;font-weight:800;">⬇ Download Full Code${hasDataFiles ? ' & Data' : ''}</a>
             `;
+            if (window.location.protocol.startsWith('http')) {
+              const dlLink = document.createElement('a');
+              dlLink.href = `${window.location.origin}${window.location.pathname}?manifest=./course-manifest.json&downloadCard=${encodeURIComponent(card.id)}`;
+              dlLink.textContent = `Download ${(card.language || 'code').toUpperCase()} + Data ↗`;
+              dlLink.style.cssText = 'color:#2563eb;text-decoration:underline;font-weight:700;';
+              codeHdr.appendChild(dlLink);
+            }
             body.appendChild(printHeader);
 
             // 3. Visible code snippet (truncated cleanly if long so plot/output still fits on slide)
