@@ -6287,7 +6287,7 @@ json.dumps({
               outImg.src = card.outputImage;
               outImg.style.cssText = `display:block;width:auto;max-width:96%;max-height:${card.hideInput ? '88%' : '46%'};object-fit:contain;margin:4px auto;shrink:0;`;
               body.appendChild(outImg);
-            } else if (card.type === 'svg') {
+            }} else if (card.type === 'svg') {
             body.innerHTML = card.svgMarkup || '';
           } else if (card.type === 'iframe') {
             if (card.previewImage) {
