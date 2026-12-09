@@ -1758,23 +1758,26 @@
         const params = new URLSearchParams(window.location.search);
         const targetCardId = params.get('downloadCard');
 
-        if (targetCardId && appState?.notebook) {
-          // Search across all pages/sections in appState.notebook for the matching card ID
+        if (targetCardId && appState?.notebook?.sections) {
           let matchedCard = null;
-          const pages = Array.isArray(appState.notebook)
-            ? appState.notebook
-            : (appState.notebook.pages || []);
-
-          for (const page of pages) {
-            const cards = page.cards || page.items || [];
-            matchedCard = cards.find(c => String(c.id) === String(targetCardId));
-            if (matchedCard) break;
+          outer: for (const sec of appState.notebook.sections) {
+            for (const sub of (sec.subsections || [])) {
+              for (const page of (sub.pages || [])) {
+                for (const slide of (page.slides || [])) {
+                  const found = (slide.cards || []).find(c => String(c.id) === String(targetCardId));
+                  if (found) {
+                    matchedCard = found;
+                    break outer;
+                  }
+                }
+              }
+            }
           }
 
           if (matchedCard) {
             downloadCardAssets(matchedCard);
 
-            // Optional: clean `downloadCard` out of the URL so refreshing doesn't re-download
+            // Clean `downloadCard` out of the URL so refreshing doesn't re-download
             params.delete('downloadCard');
             const cleanQuery = params.toString();
             const cleanUrl = `${window.location.pathname}${cleanQuery ? '?' + cleanQuery : ''}${window.location.hash}`;
@@ -6320,23 +6323,30 @@ json.dumps({
               bundleText = `==================== FILE: ${baseName}.${ext} ====================\n${card.code || ''}${fileSections}`;
               downloadName = `${baseName}_bundle.txt`;
             }
-            const dataUri = 'data:text/plain;charset=utf-8,' + encodeURIComponent(bundleText);
+            //const dataUri = 'data:text/plain;charset=utf-8,' + encodeURIComponent(bundleText);
 
-            // 2. Print header with clickable PDF hyperlink
+            // 1. Print header with clickable PDF hyperlink
+            const lang = card.language || 'Python';
+            const hasDataFiles = Array.isArray(card.dataFiles) && card.dataFiles.length > 0;
+            const filesNote = hasDataFiles ? ` (+${card.dataFiles.length} data file${card.dataFiles.length > 1 ? 's' : ''})` : '';
+
             const printHeader = document.createElement('div');
             printHeader.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:#e2e8f0;border-bottom:1px solid #cbd5e1;font-size:10px;font-weight:700;color:#0f172a;shrink:0;';
-            const filesNote = hasDataFiles ? ` (+${card.dataFiles.length} data file${card.dataFiles.length > 1 ? 's' : ''})` : '';
-            printHeader.innerHTML = `
-              <span>${escapeHtml(card.title || 'Code')} [${escapeHtml(lang)}]${escapeHtml(filesNote)}</span>
-              <a href="${dataUri}" download="${escapeHtml(downloadName)}" style="color:#800000;text-decoration:underline;font-weight:800;">⬇ Download Full Code${hasDataFiles ? ' & Data' : ''}</a>
-            `;
+
+            const titleSpan = document.createElement('span');
+            titleSpan.textContent = `${card.title || 'Code'} [${lang}]${filesNote}`;
+            printHeader.appendChild(titleSpan);
+
             if (window.location.protocol.startsWith('http')) {
+              const currentParams = new URLSearchParams(window.location.search);
+              const manifestParam = currentParams.get('manifest') || './course-manifest.json';
               const dlLink = document.createElement('a');
-              dlLink.href = `${window.location.origin}${window.location.pathname}?manifest=./course-manifest.json&downloadCard=${encodeURIComponent(card.id)}`;
-              dlLink.textContent = `Download ${(card.language || 'code').toUpperCase()} + Data ↗`;
-              dlLink.style.cssText = 'color:#2563eb;text-decoration:underline;font-weight:700;';
-              codeHdr.appendChild(dlLink);
+              dlLink.href = `${window.location.origin}${window.location.pathname}?manifest=${encodeURIComponent(manifestParam)}&downloadCard=${encodeURIComponent(card.id)}`;
+              dlLink.textContent = `⬇ Download ${lang}${hasDataFiles ? ' + Data' : ''} ↗`;
+              dlLink.style.cssText = 'color:#800000;text-decoration:underline;font-weight:800;';
+              printHeader.appendChild(dlLink);
             }
+
             body.appendChild(printHeader);
 
             // 3. Visible code snippet (truncated cleanly if long so plot/output still fits on slide)
