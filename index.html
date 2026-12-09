@@ -4833,57 +4833,81 @@ sys.modules['control.matlab'] = _ctrl
   }
 
   // Helper: rewrite var(i, j) -> _m_get(var, i, j) for known variables or ':' slices
+  // Helper: rewrite var(i, j) -> _m_get(var, i, j) for known variables or direct ':' slices
   function rewriteVariableIndexing(expr, knownVars) {
-    let result = expr;
-    let changed = true;
-    while (changed) {
-      changed = false;
-      result = result.replace(/\b([A-Za-z_]\w*)\s*\(/g, (match, name, offset) => {
-        if (name.startsWith('_m_') || name === 'np' || name === 'plt') return match;
-        // Find matching closing paren
-        let depth = 1, p = offset + match.length, inS = false, sCh = '';
-        while (p < result.length && depth > 0) {
-          const c = result[p];
-          if (!inS && (c === "'" || c === '"')) { inS = true; sCh = c; }
-          else if (inS && c === sCh) { inS = false; }
-          else if (!inS) {
-            if (c === '(') depth++;
-            else if (c === ')') depth--;
-          }
-          p++;
+    let out = '';
+    let i = 0;
+
+    while (i < expr.length) {
+      const ch = expr[i];
+
+      // Preserve string literals untouched
+      if (ch === "'" || ch === '"') {
+        out += ch;
+        i++;
+        while (i < expr.length && expr[i] !== ch) {
+          out += expr[i];
+          i++;
         }
-        const argStr = result.slice(offset + match.length, p - 1);
-        const args = splitTopLevel(argStr, ',');
-        const hasColon = args.some(a => a.trim() === ':');
-        if (knownVars.has(name) || hasColon) {
-          const pyArgs = args.map(a => (a.trim() === ':' ? 'slice(None)' : a.trim()));
-          changed = true;
-          const tail = result.slice(p);
-          return `_m_get(${name}, ${pyArgs.join(', ')})__SPLIT__${tail}`;
+        if (i < expr.length) {
+          out += expr[i];
+          i++;
         }
-        return match;
-      });
-      if (result.includes('__SPLIT__')) {
-        // Clean up the single replacement pass cleanly
-        const idx = result.indexOf('__SPLIT__');
-        const before = result.slice(0, idx);
-        const after = result.slice(idx + '__SPLIT__'.length);
-        // Strip the original unconsumed args + ')' that followed the matched prefix
-        let depth = 1, skip = 0, inS = false, sCh = '';
-        while (skip < after.length && depth > 0) {
-          const c = after[skip];
-          if (!inS && (c === "'" || c === '"')) { inS = true; sCh = c; }
-          else if (inS && c === sCh) { inS = false; }
-          else if (!inS) {
-            if (c === '(') depth++;
-            else if (c === ')') depth--;
-          }
-          skip++;
-        }
-        result = before + after.slice(skip);
+        continue;
       }
+
+      // Check for identifier followed by '('
+      if (/[A-Za-z_]/.test(ch)) {
+        let j = i;
+        while (j < expr.length && /\w/.test(expr[j])) j++;
+        const name = expr.slice(i, j);
+
+        let k = j;
+        while (k < expr.length && /\s/.test(expr[k])) k++;
+
+        if (expr[k] === '(') {
+          // Find matching ')'
+          let depth = 1, p = k + 1, inS = false, sCh = '';
+          while (p < expr.length && depth > 0) {
+            const c = expr[p];
+            if (!inS && (c === "'" || c === '"')) { inS = true; sCh = c; }
+            else if (inS && c === sCh) { inS = false; }
+            else if (!inS) {
+              if (c === '(') depth++;
+              else if (c === ')') depth--;
+            }
+            p++;
+          }
+
+          const rawArgStr = expr.slice(k + 1, p - 1);
+          const rawArgs = splitTopLevel(rawArgStr, ',');
+          // Only check top-level arguments of THIS call for ':' (not nested calls like d(3,:))
+          const hasDirectColon = rawArgs.some(a => a.trim() === ':');
+          // Recursively rewrite nested expressions inside the arguments first
+          const rewrittenArgs = rawArgs.map(a =>
+            a.trim() === ':' ? 'slice(None)' : rewriteVariableIndexing(a.trim(), knownVars)
+          );
+
+          const isHelper = name.startsWith('_m_') || name === 'np' || name === 'plt';
+          if (!isHelper && (knownVars.has(name) || hasDirectColon)) {
+            out += `_m_get(${name}, ${rewrittenArgs.join(', ')})`;
+          } else {
+            out += `${name}(${rewrittenArgs.join(', ')})`;
+          }
+          i = p;
+          continue;
+        }
+
+        out += name;
+        i = j;
+        continue;
+      }
+
+      out += ch;
+      i++;
     }
-    return result;
+
+    return out;
   }
 
   // Helper: convert standalone matrix multiplication A * B (not .*) into _m_mul(A, B)
