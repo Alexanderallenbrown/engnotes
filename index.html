@@ -6229,7 +6229,7 @@ json.dumps({
               img.style.clipPath = `inset(${c.top || 0}% ${c.right || 0}% ${c.bottom || 0}% ${c.left || 0}%)`;
             }
             body.appendChild(img);
-          } } else if (card.type === 'code') {
+          }  else if (card.type === 'code') {
             cloneCard.style.overflow = 'hidden';
 
             // 1. Build a self-contained downloadable bundle (code + any attached data files)
@@ -6287,7 +6287,8 @@ json.dumps({
               outImg.src = card.outputImage;
               outImg.style.cssText = `display:block;width:auto;max-width:96%;max-height:${card.hideInput ? '88%' : '46%'};object-fit:contain;margin:4px auto;shrink:0;`;
               body.appendChild(outImg);
-            }} else if (card.type === 'svg') {
+            }
+          } else if (card.type === 'svg') {
             body.innerHTML = card.svgMarkup || '';
           } else if (card.type === 'iframe') {
             if (card.previewImage) {
