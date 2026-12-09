@@ -39,7 +39,8 @@
     };
   </script>
   <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
-
+  <!-- JSZip for bundling scripts + data files into a single .zip archive -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     :root {
       --laf-maroon: #800000;
@@ -1678,49 +1679,60 @@
       }
     }
 
-    function downloadCardAssets(card) {
-  if (!card) return;
+    async function downloadCardAssets(card) {
+      if (!card) return;
 
-  const triggerBlobDownload = (content, filename, mimeType = 'text/plain;charset=utf-8') => {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+      const triggerBlobDownload = (blob, filename) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      };
 
-  // 1. Download the script (.py, .m, .js, etc.)
-  if (card.code) {
-    const extMap = { python: 'py', matlab: 'm', javascript: 'js', julia: 'jl', r: 'R' };
-    const lang = (card.language || 'txt').toLowerCase();
-    const ext = extMap[lang] || lang;
-    const baseName = (card.title || card.id || 'script')
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, '_')
-      .replace(/^_|_$/g, '');
-    triggerBlobDownload(card.code, `${baseName}.${ext}`);
-  }
+      const extMap = { python: 'py', matlab: 'm', 'c++': 'cpp', cpp: 'cpp', javascript: 'js', julia: 'jl', r: 'R' };
+      const lang = (card.language || 'txt').toLowerCase();
+      const ext = extMap[lang] || lang;
+      const baseName = (card.title || card.id || 'script')
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '_')
+        .replace(/^_|_$/g, '') || 'script';
+      const scriptFilename = `${baseName}.${ext}`;
 
-  // 2. Download each attached data file (CSV, TXT, JSON, etc.)
-  if (Array.isArray(card.dataFiles)) {
-    card.dataFiles.forEach((df, idx) => {
-      const content = df.content ?? df.data ?? df.text;
-      if (content == null) return;
-      const fileName = df.name || df.filename || `data_${idx + 1}.csv`;
-      // Stagger slightly so browsers don't block multiple simultaneous downloads
-      setTimeout(() => {
-        triggerBlobDownload(
-          typeof content === 'string' ? content : JSON.stringify(content, null, 2),
-          fileName
-        );
-      }, (idx + 1) * 250);
-    });
-  }
-}
+      const dataFiles = Array.isArray(card.dataFiles)
+        ? card.dataFiles.filter(df => (df.content ?? df.data ?? df.text) != null)
+        : [];
+
+      // Bundle script + attached data files into one .zip when data files exist
+      if (dataFiles.length > 0 && window.JSZip) {
+        const zip = new JSZip();
+        if (card.code) {
+          zip.file(scriptFilename, card.code);
+        }
+        dataFiles.forEach((df, idx) => {
+          const content = df.content ?? df.data ?? df.text;
+          const fileName = df.name || df.filename || `data_${idx + 1}.csv`;
+          zip.file(
+            fileName,
+            typeof content === 'string' ? content : JSON.stringify(content, null, 2)
+          );
+        });
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        triggerBlobDownload(zipBlob, `${baseName}_bundle.zip`);
+        showToast(`Downloaded ${baseName}_bundle.zip (${dataFiles.length + (card.code ? 1 : 0)} files)`);
+        return;
+      }
+
+      // Single-script download when no data files are attached
+      if (card.code) {
+        const blob = new Blob([card.code], { type: 'text/plain;charset=utf-8' });
+        triggerBlobDownload(blob, scriptFilename);
+        showToast(`Downloaded ${scriptFilename}`);
+      }
+    }
     async function initEngNotesApp() {
       try {
         let stored = await readNotebookFromIDB();
@@ -1759,23 +1771,38 @@
         const targetCardId = params.get('downloadCard');
 
         if (targetCardId && appState?.notebook?.sections) {
-          let matchedCard = null;
-          outer: for (const sec of appState.notebook.sections) {
-            for (const sub of (sec.subsections || [])) {
-              for (const page of (sub.pages || [])) {
-                for (const slide of (page.slides || [])) {
-                  const found = (slide.cards || []).find(c => String(c.id) === String(targetCardId));
-                  if (found) {
-                    matchedCard = found;
-                    break outer;
+          const findCardById = (id) => {
+            for (const sec of (appState?.notebook?.sections || [])) {
+              for (const sub of (sec.subsections || [])) {
+                for (const page of (sub.pages || [])) {
+                  for (const slide of (page.slides || [])) {
+                    const found = (slide.cards || []).find(c => String(c.id) === String(id));
+                    if (found) return found;
                   }
                 }
               }
             }
+            return null;
+          };
+
+          let matchedCard = findCardById(targetCardId);
+          if (!matchedCard) {
+            const manifestUrl = params.get('manifest') || './course-manifest.json';
+            try {
+              const sep = manifestUrl.includes('?') ? '&' : '?';
+              const resp = await fetch(`${manifestUrl}${sep}t=${Date.now()}`, { cache: 'no-store' });
+              if (resp.ok) {
+                const manifest = await resp.json();
+                if (manifest && Array.isArray(manifest.sections)) {
+                  mergeManifestIntoNotebook(manifest, false);
+                  matchedCard = findCardById(targetCardId);
+                }
+              }
+            } catch (_) {}
           }
 
           if (matchedCard) {
-            downloadCardAssets(matchedCard);
+            await downloadCardAssets(matchedCard);
 
             // Clean `downloadCard` out of the URL so refreshing doesn't re-download
             params.delete('downloadCard');
@@ -6206,130 +6233,222 @@ json.dumps({
     /* -----------------------------------------------------------------------
        13. VECTOR PDF EXPORT (MULTI-SLIDE DECK PRINT ENGINE)
        ----------------------------------------------------------------------- */
-    function exportToPDF() {
-      const pg = getActivePage();
-      if (!pg || !pg.slides || !pg.slides.length) return;
+       function exportToPDF() {
+         const pg = getActivePage();
+         const sec = getActiveSection();
+         if (!pg || !pg.slides || !pg.slides.length) return;
 
-      const printContainer = document.getElementById('print-pages-container');
-      printContainer.innerHTML = '';
+         // Default the browser's "Save as PDF" filename to Course Name - Unit - Lecture Name
+         const originalDocTitle = document.title;
+         const courseName = (appState.notebook && appState.notebook.courseTitle) || 'EngNotes';
+         const unitName = (sec && sec.title) || '';
+         const lectureName = pg.title || 'Lecture';
+         const cleanPdfTitle = [courseName, unitName, lectureName]
+           .filter(Boolean)
+           .join(' - ')
+           .replace(/[\\/:*?"<>|]+/g, '_');
+         document.title = cleanPdfTitle;
 
-      const firstFmt = pg.slides[0].format || pg.format || '16:9';
-      const firstDims = PAGE_DIMENSIONS[firstFmt] || PAGE_DIMENSIONS['16:9'];
+         const restoreTitle = () => {
+           document.title = originalDocTitle;
+           window.removeEventListener('afterprint', restoreTitle);
+         };
+         window.addEventListener('afterprint', restoreTitle);
 
-      const dynStyleId = 'engnotes-dynamic-print-page-style';
-      let dynStyle = document.getElementById(dynStyleId);
-      if (!dynStyle) {
-        dynStyle = document.createElement('style');
-        dynStyle.id = dynStyleId;
-        document.head.appendChild(dynStyle);
-      }
-      dynStyle.textContent = `@media print { @page { size: ${firstDims.width}px ${firstDims.height}px; margin: 0; } }`;
+         const printContainer = document.getElementById('print-pages-container');
+         printContainer.innerHTML = '';
 
-      pg.slides.forEach((slide) => {
-        const fmt = slide.format || pg.format || '16:9';
-        const dims = PAGE_DIMENSIONS[fmt] || PAGE_DIMENSIONS['16:9'];
+         const firstFmt = pg.slides[0].format || pg.format || '16:9';
+         const firstDims = PAGE_DIMENSIONS[firstFmt] || PAGE_DIMENSIONS['16:9'];
 
-        const pageEl = document.createElement('div');
-        pageEl.className = `print-slide-page grid-${slide.grid || 'dots'}`;
-        pageEl.style.width = dims.width + 'px';
-        pageEl.style.height = dims.height + 'px';
+         const dynStyleId = 'engnotes-dynamic-print-page-style';
+         let dynStyle = document.getElementById(dynStyleId);
+         if (!dynStyle) {
+           dynStyle = document.createElement('style');
+           dynStyle.id = dynStyleId;
+           document.head.appendChild(dynStyle);
+         }
+         dynStyle.textContent = `@media print { @page { size: ${firstDims.width}px ${firstDims.height}px; margin: 0; } }`;
 
-        const cardsLayer = document.createElement('div');
-        cardsLayer.className = 'cards-layer';
-        (slide.cards || []).forEach((card, cardIdx) => {
-          const cloneCard = document.createElement('div');
-          cloneCard.className = `note-card card-${card.type}`;
-          cloneCard.style.left = (card.x || 40) + 'px';
-          cloneCard.style.top = (card.y || 40) + 'px';
-          cloneCard.style.width = (card.w || 360) + 'px';
-          cloneCard.style.height = (card.h || 220) + 'px';
-          cloneCard.style.zIndex = String(10 + cardIdx);
+         pg.slides.forEach((slide) => {
+           const fmt = slide.format || pg.format || '16:9';
+           const dims = PAGE_DIMENSIONS[fmt] || PAGE_DIMENSIONS['16:9'];
 
-          const body = document.createElement('div');
-          body.className = 'card-body flex flex-col';
+           const pageEl = document.createElement('div');
+           pageEl.className = `print-slide-page grid-${slide.grid || 'dots'}`;
+           pageEl.style.width = dims.width + 'px';
+           pageEl.style.height = dims.height + 'px';
 
-          if (card.type === 'markdown') {
-            const mdDiv = document.createElement('div');
-            mdDiv.className = 'markdown-rendered';
-            mdDiv.innerHTML = window.marked ? window.marked.parse(card.content || '') : escapeHtml(card.content || '');
-            body.appendChild(mdDiv);
-          } else if (card.type === 'image') {
-            const img = document.createElement('img');
-            img.src = card.src;
-            img.className = 'w-full h-full object-contain block';
-            if (card.crop) {
-              const c = card.crop;
-              img.style.clipPath = `inset(${c.top || 0}% ${c.right || 0}% ${c.bottom || 0}% ${c.left || 0}%)`;
-            }
-            body.appendChild(img);
-          } else if (card.type === 'code') {
-            cloneCard.style.overflow = 'hidden';
+           const cardsLayer = document.createElement('div');
+           cardsLayer.className = 'cards-layer';
+           (slide.cards || []).forEach((card, cardIdx) => {
+             const cloneCard = document.createElement('div');
+             cloneCard.className = `note-card card-${card.type}`;
+             cloneCard.style.left = (card.x || 40) + 'px';
+             cloneCard.style.top = (card.y || 40) + 'px';
+             cloneCard.style.width = (card.w || 360) + 'px';
+             cloneCard.style.height = (card.h || 220) + 'px';
+             cloneCard.style.zIndex = String(10 + cardIdx);
 
-            // 1. Print header with clickable PDF hyperlink
-            const lang = card.language || 'Python';
-            const hasDataFiles = Array.isArray(card.dataFiles) && card.dataFiles.length > 0;
-            const filesNote = hasDataFiles ? ` (+${card.dataFiles.length} data file${card.dataFiles.length > 1 ? 's' : ''})` : '';
+             const body = document.createElement('div');
+             body.className = 'card-body flex flex-col';
 
-            const printHeader = document.createElement('div');
-            printHeader.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:#e2e8f0;border-bottom:1px solid #cbd5e1;font-size:10px;font-weight:700;color:#0f172a;shrink:0;';
+             if (card.type === 'markdown') {
+               const mdDiv = document.createElement('div');
+               mdDiv.className = 'markdown-rendered';
+               mdDiv.innerHTML = window.marked ? window.marked.parse(card.content || '') : escapeHtml(card.content || '');
+               body.appendChild(mdDiv);
+             } else if (card.type === 'image') {
+               const img = document.createElement('img');
+               img.src = card.src;
+               img.className = 'w-full h-full object-contain block';
+               if (card.crop) {
+                 const c = card.crop;
+                 img.style.clipPath = `inset(${c.top || 0}% ${c.right || 0}% ${c.bottom || 0}% ${c.left || 0}%)`;
+               }
+               body.appendChild(img);
+             } else if (card.type === 'code') {
+               cloneCard.style.overflow = 'hidden';
 
-            const titleSpan = document.createElement('span');
-            titleSpan.textContent = `${card.title || 'Code'} [${lang}]${filesNote}`;
-            printHeader.appendChild(titleSpan);
+               // 1. Print header with clickable PDF hyperlink
+               const lang = card.language || 'Python';
+               const hasDataFiles = Array.isArray(card.dataFiles) && card.dataFiles.length > 0;
+               const filesNote = hasDataFiles ? ` (+${card.dataFiles.length} data file${card.dataFiles.length > 1 ? 's' : ''})` : '';
 
-            if (window.location.protocol.startsWith('http')) {
-              const currentParams = new URLSearchParams(window.location.search);
-              const manifestParam = currentParams.get('manifest') || './course-manifest.json';
-              const dlLink = document.createElement('a');
-              dlLink.href = `${window.location.origin}${window.location.pathname}?manifest=${encodeURIComponent(manifestParam)}&downloadCard=${encodeURIComponent(card.id)}`;
-              dlLink.textContent = `⬇ Download ${lang}${hasDataFiles ? ' + Data' : ''} ↗`;
-              dlLink.style.cssText = 'color:#800000;text-decoration:underline;font-weight:800;';
-              printHeader.appendChild(dlLink);
-            }
+               const printHeader = document.createElement('div');
+               printHeader.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:4px 8px;background:#e2e8f0;border-bottom:1px solid #cbd5e1;font-size:10px;font-weight:700;color:#0f172a;shrink:0;';
 
-            body.appendChild(printHeader);
-          } else if (card.type === 'svg') {
-            body.innerHTML = card.svgMarkup || '';
-          } else if (card.type === 'iframe') {
-            if (card.previewImage) {
-              const snapImg = document.createElement('img');
-              snapImg.src = card.previewImage;
-              snapImg.alt = card.title || 'Interactive Simulator Snapshot';
-              snapImg.className = 'w-full h-full object-contain block rounded-[9px] bg-white';
-              body.appendChild(snapImg);
-            } else {
-              const placeholder = document.createElement('div');
-              placeholder.className = 'w-full h-full flex flex-col items-center justify-center bg-slate-50 border border-slate-200 rounded-[9px] p-4 text-center';
-              placeholder.innerHTML = `<div class="text-xs font-bold text-[#800000]">${escapeHtml(card.title || 'Interactive Simulator')}</div><div class="text-[11px] font-mono text-slate-500 mt-1 break-all">${escapeHtml(card.url || '')}</div>`;
-              body.appendChild(placeholder);
-            }
-          }
+               const titleSpan = document.createElement('span');
+               titleSpan.textContent = `${card.title || 'Code'} [${lang}]${filesNote}`;
+               printHeader.appendChild(titleSpan);
 
-          cloneCard.appendChild(body);
-          cardsLayer.appendChild(cloneCard);
-        });
-        pageEl.appendChild(cardsLayer);
+               if (window.location.protocol.startsWith('http')) {
+                 const currentParams = new URLSearchParams(window.location.search);
+                 const manifestParam = currentParams.get('manifest') || './course-manifest.json';
+                 const dlLink = document.createElement('a');
+                 dlLink.href = `${window.location.origin}${window.location.pathname}?manifest=${encodeURIComponent(manifestParam)}&downloadCard=${encodeURIComponent(card.id)}`;
+                 dlLink.textContent = hasDataFiles ? `⬇ Download ${lang} + Data (.zip) ↗` : `⬇ Download ${lang} ↗`;
+                 dlLink.style.cssText = 'color:#800000;text-decoration:underline;font-weight:800;';
+                 printHeader.appendChild(dlLink);
+               }
 
-        const svgNS = 'http://www.w3.org/2000/svg';
-        const svg = document.createElementNS(svgNS, 'svg');
-        svg.setAttribute('class', 'ink-svg-layer');
-        svg.setAttribute('viewBox', `0 0 ${dims.width} ${dims.height}`);
-        renderStrokesIntoSvg(svg, slide.strokes || []);
-        pageEl.appendChild(svg);
+               body.appendChild(printHeader);
 
-        printContainer.appendChild(pageEl);
-      });
+               // 2. Always render a readable code preview in PDF (even if hideInput was toggled on in UI)
+               if (card.code) {
+                 const lines = card.code.split('\n');
+                 const maxLines = card.outputImage ? 12 : 24;
+                 const truncated = lines.length > maxLines;
+                 const shownCode = truncated
+                   ? lines.slice(0, maxLines).join('\n') + `\n% ... (${lines.length - maxLines} more lines — click Download link above)`
+                   : card.code;
 
-      const triggerPrint = () => {
-        window.print();
-      };
+                 const pre = document.createElement('pre');
+                 pre.style.cssText = 'margin:0;padding:6px 8px;background:#f8fafc;color:#0f172a;font-family:"JetBrains Mono",monospace;font-size:9px;line-height:1.35;white-space:pre-wrap;word-break:break-word;overflow:hidden;flex:1 1 auto;';
+                 pre.textContent = shownCode;
+                 body.appendChild(pre);
+               }
 
-      if (window.MathJax && window.MathJax.typesetPromise) {
-        window.MathJax.typesetPromise([printContainer]).then(triggerPrint).catch(triggerPrint);
-      } else {
-        triggerPrint();
-      }
-    }
+               // 3. Console output & plot image
+               if (card.outputText) {
+                 const outTxt = document.createElement('div');
+                 outTxt.style.cssText = 'padding:4px 8px;background:#f1f5f9;color:#065f46;border-top:1px solid #cbd5e1;font-family:"JetBrains Mono",monospace;font-size:9px;white-space:pre-wrap;max-height:54px;overflow:hidden;shrink:0;';
+                 outTxt.textContent = card.outputText;
+                 body.appendChild(outTxt);
+               }
+               if (card.outputImage) {
+                 const outImg = document.createElement('img');
+                 outImg.src = card.outputImage;
+                 outImg.style.cssText = 'display:block;width:auto;max-width:96%;max-height:46%;object-fit:contain;margin:4px auto;shrink:0;';
+                 body.appendChild(outImg);
+               }
+             } else if (card.type === 'svg') {
+               body.innerHTML = card.svgMarkup || '';
+             } else if (card.type === 'iframe') {
+               const ytId = card.youtubeVideoId || extractYouTubeVideoId(card.url || '');
+               const targetHref = ytId
+                 ? `https://www.youtube.com/watch?v=${ytId}`
+                 : (card.url || '#');
+
+               // Wrap entire iframe/YouTube preview in a clickable PDF hyperlink
+               const linkWrap = document.createElement('a');
+               linkWrap.href = targetHref;
+               linkWrap.target = '_blank';
+               linkWrap.rel = 'noopener noreferrer';
+               linkWrap.style.cssText = 'display:flex;flex-direction:column;width:100%;height:100%;text-decoration:none;color:inherit;position:relative;overflow:hidden;border-radius:9px;background:#0f172a;';
+
+               // Auto-populate thumbnail for YouTube or general web iframes if no manual snapshot exists
+               const autoThumbSrc = card.previewImage
+                 || (ytId
+                   ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg`
+                   : (card.url && card.url.startsWith('http')
+                     ? `https://image.thum.io/get/width/1280/crop/720/${card.url}`
+                     : ''));
+
+               if (autoThumbSrc) {
+                 const snapImg = document.createElement('img');
+                 snapImg.src = autoThumbSrc;
+                 snapImg.alt = card.title || 'Interactive Embed Preview';
+                 snapImg.style.cssText = 'width:100%;height:100%;object-fit:cover;display:block;';
+                 linkWrap.appendChild(snapImg);
+
+                 // Subtle clickable footer caption banner so students see the direct link in print
+                 const captionBar = document.createElement('div');
+                 captionBar.style.cssText = 'position:absolute;left:0;right:0;bottom:0;background:rgba(15,23,42,0.86);color:#ffffff;padding:5px 10px;font-size:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;';
+                 captionBar.innerHTML = `<span style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${ytId ? '▶ ' : '🌐 '}${escapeHtml(card.title || 'Open Interactive Link')}</span><span style="font-family:monospace;font-size:9px;color:#cbd5e1;text-decoration:underline;shrink:0;">Open Link ↗</span>`;
+                 linkWrap.appendChild(captionBar);
+               } else {
+                 linkWrap.style.background = '#f8fafc';
+                 linkWrap.style.border = '1px solid #cbd5e1';
+                 linkWrap.style.justifyContent = 'center';
+                 linkWrap.style.alignItems = 'center';
+                 linkWrap.style.padding = '16px';
+                 linkWrap.style.textAlign = 'center';
+                 linkWrap.innerHTML = `<div style="font-size:12px;font-weight:700;color:#800000;">${escapeHtml(card.title || 'Interactive Simulator')} ↗</div><div style="font-size:10px;font-family:monospace;color:#475569;margin-top:4px;word-break:break-all;text-decoration:underline;">${escapeHtml(targetHref)}</div>`;
+               }
+
+               body.appendChild(linkWrap);
+             }
+
+             cloneCard.appendChild(body);
+             cardsLayer.appendChild(cloneCard);
+           });
+           pageEl.appendChild(cardsLayer);
+
+           const svgNS = 'http://www.w3.org/2000/svg';
+           const svg = document.createElementNS(svgNS, 'svg');
+           svg.setAttribute('class', 'ink-svg-layer');
+           svg.setAttribute('viewBox', `0 0 ${dims.width} ${dims.height}`);
+           renderStrokesIntoSvg(svg, slide.strokes || []);
+           pageEl.appendChild(svg);
+
+           printContainer.appendChild(pageEl);
+         });
+
+         // Wait for external YouTube / simulator preview thumbnails to load before opening the print dialog
+         const waitForImages = () => {
+           const imgs = Array.from(printContainer.querySelectorAll('img'));
+           return Promise.all(imgs.map(img => {
+             if (img.complete) return Promise.resolve();
+             return new Promise(resolve => {
+               img.onload = resolve;
+               img.onerror = resolve;
+               setTimeout(resolve, 2500);
+             });
+           }));
+         };
+
+         const runPrint = async () => {
+           await waitForImages();
+           window.print();
+         };
+
+         if (window.MathJax && window.MathJax.typesetPromise) {
+           window.MathJax.typesetPromise([printContainer]).then(runPrint).catch(runPrint);
+         } else {
+           runPrint();
+         }
+       }
 
     /* -----------------------------------------------------------------------
        14. DUAL-REPOSITORY GITHUB PAGES SYNC & JSON BACKUP / MERGE
