@@ -359,6 +359,25 @@
       font-weight: 700;
     }
 
+    /* Make markdown cards transparent & remove right-edge scrollbar/border shading */
+  .canvas-card:has(.markdown-rendered),
+  .note-card:has(.markdown-rendered),
+  .card-body:has(.markdown-rendered) {
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  /* Hide the right-side grey scrollbar track inside markdown card bodies */
+  .card-body:has(.markdown-rendered) {
+    overflow: visible; /* or keep 'auto' with scrollbar-width: none below */
+    scrollbar-width: none; /* Firefox */
+  }
+  .card-body:has(.markdown-rendered)::-webkit-scrollbar {
+    display: none; /* Chrome, Safari, Edge */
+  }
+
     /* Live Syntax Highlighting Overlay for Code Blocks */
     .code-editor-stack {
       position: relative;
