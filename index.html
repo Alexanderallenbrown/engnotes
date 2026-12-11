@@ -516,12 +516,14 @@
     }
 
     #bottom-tool-dock.dock-collapsed #bottom-dock-items,
-    #presentation-ink-palette.dock-collapsed #pres-ink-items {
+    #presentation-ink-palette.dock-collapsed #pres-ink-items,
+    #presenter-hud.dock-collapsed #presenter-hud-items {
       display: none !important;
     }
 
     #bottom-tool-dock.dock-collapsed,
-    #presentation-ink-palette.dock-collapsed {
+    #presentation-ink-palette.dock-collapsed,
+    #presenter-hud.dock-collapsed {
       padding: 5px 10px;
     }
 
@@ -613,12 +615,35 @@
     body.presentation-mode #bottom-tool-dock,
     body.presentation-mode #notebook-drawer,
     body.presentation-mode .slide-badge-bar,
-    body.presentation-mode .card-header-bar,
+    body.presentation-mode .note-card:not(.card-code) .card-header-bar,
     body.presentation-mode .image-floating-pill,
     body.presentation-mode .resize-handle,
     body.presentation-mode .no-print {
       display: none !important;
     }
+
+    /* Keep code cell toolbar accessible on hover/focus in Presentation Mode */
+    body.presentation-mode .note-card.card-code:hover .card-header-bar,
+    body.presentation-mode .note-card.card-code:focus-within .card-header-bar {
+      display: flex !important;
+      opacity: 1 !important;
+      pointer-events: auto !important;
+      transform: translateY(0) !important;
+    }
+
+    body.presentation-mode .note-card.card-code .card-header-bar input,
+    body.presentation-mode .note-card.card-code .card-header-bar button[title*="Layer"],
+    body.presentation-mode .note-card.card-code .card-header-bar > div > button:last-child {
+      display: none !important;
+    }
+    body.presentation-mode .note-card.card-code .card-header-bar {
+      justify-content: flex-end;
+      width: fit-content;
+      left: auto;
+      right: 0;
+    }
+
+
 
     body.presentation-mode #workspace-viewport {
       height: 100vh !important;
@@ -918,13 +943,26 @@
   <!-- =====================================================================
        PRESENTATION MODE HUD & FLOATING PRESENTER INK PALETTE (DRAGGABLE & COLLAPSIBLE)
        ===================================================================== -->
-  <div id="presenter-hud">
+  <!-- <div id="presenter-hud">
     <button type="button" onclick="stepPresentationSlide(-1)" class="px-2.5 py-1 rounded-full hover:bg-white/15 text-xs font-bold cursor-pointer" title="Previous Slide (Left Arrow)">◀ Prev</button>
     <span id="presenter-slide-counter" class="text-xs font-bold px-2 text-slate-200">Slide 1 / 1</span>
     <button type="button" onclick="stepPresentationSlide(1)" class="px-2.5 py-1 rounded-full hover:bg-white/15 text-xs font-bold cursor-pointer" title="Next Slide (Right Arrow)">Next ▶</button>
     <div class="h-4 w-px bg-white/20 mx-1"></div>
     <button id="presenter-ink-toggle-btn" type="button" onclick="togglePresentationInk()" class="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">✒ Annotate</button>
     <button type="button" onclick="exitPresentationMode()" class="px-3 py-1 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer">Exit (Esc)</button>
+  </div> -->
+  <div id="presenter-hud">
+    <span id="presenter-hud-drag-handle" class="toolbar-drag-handle text-slate-300 hover:bg-white/15 hover:text-white" title="Drag presenter controls to reposition">⋮⋮</span>
+    <button id="presenter-hud-collapse-btn" type="button" onclick="toggleToolbarCollapse('presenter-hud', 'presenter-hud-collapse-btn')" class="px-2 py-1 rounded-full hover:bg-white/15 text-xs font-bold text-slate-200 cursor-pointer" title="Collapse / Expand Presenter Controls">▾</button>
+
+    <div id="presenter-hud-items" class="flex items-center gap-2">
+      <button type="button" onclick="stepPresentationSlide(-1)" class="px-2.5 py-1 rounded-full hover:bg-white/15 text-xs font-bold cursor-pointer" title="Previous Slide (Left Arrow)">◀ Prev</button>
+      <span id="presenter-slide-counter" class="text-xs font-bold px-2 text-slate-200">Slide 1 / 1</span>
+      <button type="button" onclick="stepPresentationSlide(1)" class="px-2.5 py-1 rounded-full hover:bg-white/15 text-xs font-bold cursor-pointer" title="Next Slide (Right Arrow)">Next ▶</button>
+      <div class="h-4 w-px bg-white/20 mx-1"></div>
+      <button id="presenter-ink-toggle-btn" type="button" onclick="togglePresentationInk()" class="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold cursor-pointer">✒ Annotate</button>
+      <button type="button" onclick="exitPresentationMode()" class="px-3 py-1 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer">Exit (Esc)</button>
+    </div>
   </div>
 
   <div id="presentation-ink-palette">
@@ -4174,6 +4212,16 @@
       if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
         document.documentElement.requestFullscreen().catch(() => {});
       }
+      const hud = document.getElementById('presenter-hud');
+      if (hud) {
+        hud.style.left = '';
+        hud.style.top = '';
+        hud.style.bottom = '';
+        hud.style.transform = '';
+        hud.classList.remove('dock-collapsed');
+        const hudBtn = document.getElementById('presenter-hud-collapse-btn');
+        if (hudBtn) hudBtn.textContent = '▾';
+      }
     }
 
     function exitPresentationMode() {
@@ -4315,6 +4363,7 @@
     function setupFloatingToolbarControls() {
       makeFloatingToolbarDraggable('bottom-tool-dock', 'bottom-dock-drag-handle');
       makeFloatingToolbarDraggable('presentation-ink-palette', 'pres-ink-drag-handle');
+      makeFloatingToolbarDraggable('presenter-hud', 'presenter-hud-drag-handle');
     }
 
     /* -----------------------------------------------------------------------
@@ -6945,10 +6994,10 @@ json.dumps({
              if (e.key === 'Escape') {
                e.preventDefault();
                exitPresentationMode();
-             } else if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+             } else if (!isTyping && (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ')) {
                e.preventDefault();
                stepPresentationSlide(1);
-             } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+             } else if (!isTyping && (e.key === 'ArrowLeft' || e.key === 'PageUp')) {
                e.preventDefault();
                stepPresentationSlide(-1);
              }
