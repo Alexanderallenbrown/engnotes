@@ -1328,11 +1328,36 @@
        1. CONSTANTS & DEFAULT 15-WEEK SEMESTER TEMPLATE
        ----------------------------------------------------------------------- */
     const ENABLE_STUDENT_VIEW = false; // Backend preserved; UI toggle hidden per request
-    const STORAGE_KEY = 'engnotes_notebook_v4_4';
-    const GH_PREFS_KEY = 'engnotes_gh_prefs_v1';
-    const IDB_DB_NAME = 'EngNotesStudioDB';
-    const IDB_STORE_NAME = 'notebooks';
-    const IDB_RECORD_KEY = 'active_course_notebook';
+    // const STORAGE_KEY = 'engnotes_notebook_v4_4';
+
+    // const IDB_DB_NAME = 'EngNotesStudioDB';
+    // const IDB_STORE_NAME = 'notebooks';
+
+
+    //hard-coded refs for indexedDB
+    // const IDB_RECORD_KEY = 'active_course_notebook';
+    // const GH_PREFS_KEY = 'engnotes_gh_prefs_v1';
+
+    //use a ?course= php instead.
+    const URL_PARAMS = new URLSearchParams(window.location.search);
+const WORKSPACE_ID = (
+  URL_PARAMS.get('course') ||
+  URL_PARAMS.get('workspace') ||
+  URL_PARAMS.get('manifest') ||
+  'default'
+)
+  .trim()
+  .toLowerCase()
+  .replace(/[^a-z0-9_-]+/g, '_');
+
+const STORAGE_KEY = `engnotes_notebook_v4_4__${WORKSPACE_ID}`;
+const GH_PREFS_KEY = `engnotes_gh_prefs_v1__${WORKSPACE_ID}`;
+const IDB_DB_NAME = 'EngNotesStudioDB';
+const IDB_STORE_NAME = 'notebooks';
+const IDB_RECORD_KEY =
+  WORKSPACE_ID === 'default'
+    ? 'active_course_notebook'
+    : `course_notebook__${WORKSPACE_ID}`;
 
     const PAGE_DIMENSIONS = {
       '16:9': { width: 1280, height: 720 },
@@ -1813,6 +1838,10 @@
 
         const titleInput = document.getElementById('course-title-input');
         if (titleInput) titleInput.value = appState.notebook.courseTitle || 'EngNotes Course';
+        if (appState.notebook.courseTitle) {
+          document.title = `${appState.notebook.courseTitle} — EngNotes`;
+        }
+
 
         renderNotebookTree();
         renderActivePageSlides();
@@ -1987,9 +2016,14 @@
     }
 
     function updateCourseTitle(newTitle) {
-      appState.notebook.courseTitle = (newTitle || '').trim() || 'EngNotes Course';
-      saveNotebookToLocalStorage();
+    appState.notebook.courseTitle = (newTitle || '').trim() || 'EngNotes Course';
+    const titleInput = document.getElementById('course-title-input');
+    if (titleInput) titleInput.value = appState.notebook.courseTitle;
+    if (appState.notebook.courseTitle) {
+      document.title = `${appState.notebook.courseTitle} — EngNotes`;
     }
+    saveNotebookToLocalStorage();
+  }
 
     function selectNotebookPage(secId, subId, pageId) {
       appState.activeSectionId = secId;
@@ -4811,6 +4845,30 @@ sys.modules['control.matlab'] = _ctrl
       'from control import tf, ss, zpk, series, parallel, feedback, pole, zero, dcgain, damp, step, impulse, lsim, bode, nyquist, margin, place, lqr, c2d',
       'import matplotlib.pyplot as plt',
       'from numpy import sin, cos, tan, arcsin as asin, arccos as acos, arctan as atan, arctan2 as atan2, exp, log, log10, abs, pi, linspace, logspace, diag, dot, cross',
+      'def mod(a, b): return np.mod(a, b)',
+      'def randn(*args): return np.random.randn(*args) if args else np.random.randn()',
+      'def polyfit(x, y, deg): return np.polyfit(np.asarray(x, dtype=float), np.asarray(y, dtype=float), int(deg))',
+      'def size(x, dim=None):',
+      '    arr = np.asarray(x)',
+      '    if arr.ndim == 0:',
+      '        shp = (1, 1)',
+      '    elif arr.ndim == 1:',
+      '        shp = (1, arr.shape[0])',
+      '    else:',
+      '        shp = arr.shape',
+      '    if dim is not None:',
+      '        d = int(dim)',
+      '        return shp[d - 1] if 1 <= d <= len(shp) else 1',
+      '    return np.array(shp, dtype=int)',
+      'def find(cond, k=None, direction="first"):',
+      '    idx = np.flatnonzero(np.asarray(cond, dtype=bool)) + 1',
+      '    if k is not None:',
+      '        k = int(k)',
+      '        idx = idx[:k] if direction == "first" else idx[-k:]',
+      '    return int(idx[0]) if (k == 1 and len(idx) == 1) else idx',
+      'def _m_xlim(lims): plt.xlim(lims[0], lims[1])',
+      'def _m_ylim(lims): plt.ylim(lims[0], lims[1])',
+      'def who(): print("Workspace variables:", [k for k in globals() if not k.startswith("_")])',
       'def sqrt(x):',
       '    arr = np.asarray(x)',
       '    if np.isrealobj(arr) and np.any(arr < 0):',
@@ -5221,20 +5279,25 @@ sys.modules['control.matlab'] = _ctrl
     }
 
     function translateExpr(expr, knownVars) {
-      let e = rewriteColonRanges(expr);
-      e = convertMatlabMatrices(e);
-      e = e
-        .replace(/\.\^/g, '**')
-        .replace(/\^/g, '**')
-        .replace(/\.\//g, '/')
-        .replace(/~=/g, '!=')
-        .replace(/&&/g, ' and ')
-        .replace(/\|\|/g, ' or ');
-      e = rewriteVariableIndexing(e, knownVars);
-      e = rewriteMatrixMultiply(e);
-      e = e.replace(/\.\*/g, '*');
-      return e;
-    }
+  let e = rewriteColonRanges(expr);
+  e = convertMatlabMatrices(e);
+  e = e
+    .replace(/([A-Za-z0-9_\]\)])'(?![A-Za-z0-9_])/g, '$1.T')
+    .replace(/\bxlim\s*\(/g, '_m_xlim(')
+    .replace(/\bylim\s*\(/g, '_m_ylim(')
+    .replace(/\.\^/g, '**')
+    .replace(/\^/g, '**')
+    .replace(/\.\//g, '/')
+    .replace(/~=/g, '!=')
+    .replace(/&&/g, ' and ')
+    .replace(/\|\|/g, ' or ');
+  e = rewriteVariableIndexing(e, knownVars);
+  // Support standalone `end` inside bracketed indexing (e.g. a(end, 1) -> a[-1, 0])
+  e = e.replace(/(\[[^\]]*)\bend\b([^\]]*\])/g, '$1-1$2');
+  e = rewriteMatrixMultiply(e);
+  e = e.replace(/\.\*/g, '*');
+  return e;
+}
 
     const cleanedLines = [];
     let carry = '';
@@ -5267,87 +5330,111 @@ sys.modules['control.matlab'] = _ctrl
     let indent = 0;
 
     for (const line of cleanedLines) {
-      const stmts = splitTopLevel(line, ';');
-      for (let stmt of stmts) {
-        if (!stmt) continue;
-        if (/^(clear|clc|close\s+all)\b/i.test(stmt)) continue;
+  const parts = splitTopLevel(line, ';');
+  for (let i = 0; i < parts.length; i++) {
+    const rawStmt = parts[i];
+    const stmt = rawStmt ? rawStmt.trim() : '';
+    if (!stmt) continue;
+    const isSuppressed = i < parts.length - 1 || line.trim().endsWith(';');
 
-        if (/^figure$/i.test(stmt)) {
-          outLines.push(`${'    '.repeat(indent)}figure()`);
-          continue;
-        }
-        const cmdMatch = stmt.match(/^(axis|grid|hold)\s+([A-Za-z0-9_.-]+)$/i);
-        if (cmdMatch) {
-          outLines.push(`${'    '.repeat(indent)}${cmdMatch[1].toLowerCase()}('${cmdMatch[2]}')`);
-          continue;
-        }
+    if (/^(clear|clc|close\s+all)\b/i.test(stmt)) continue;
 
-        if (/^end\b/.test(stmt)) {
-          indent = Math.max(0, indent - 1);
-          continue;
-        }
-        if (/^else\b/.test(stmt)) {
-          outLines.push(`${'    '.repeat(Math.max(0, indent - 1))}else:`);
-          continue;
-        }
-        const elseifMatch = stmt.match(/^elseif\s+(.+)$/);
-        if (elseifMatch) {
-          outLines.push(`${'    '.repeat(Math.max(0, indent - 1))}elif ${translateExpr(elseifMatch[1], knownVars)}:`);
-          continue;
-        }
-        const ifMatch = stmt.match(/^if\s+(.+)$/);
-        if (ifMatch) {
-          outLines.push(`${'    '.repeat(indent)}if ${translateExpr(ifMatch[1], knownVars)}:`);
-          indent++;
-          continue;
-        }
-        const forMatch = stmt.match(/^for\s+([A-Za-z_]\w*)\s*=\s*([^:]+):([^:]+)(?::([^:]+))?$/);
-        if (forMatch) {
-          const [, v, a, b, c] = forMatch;
-          knownVars.add(v);
-          const pad = '    '.repeat(indent);
-          if (c !== undefined) {
-            outLines.push(`${pad}for ${v} in np.arange(${translateExpr(a, knownVars)}, (${translateExpr(c, knownVars)}) + (${translateExpr(b, knownVars)})*1e-9, ${translateExpr(b, knownVars)}):`);
-          } else {
-            outLines.push(`${pad}for ${v} in np.arange(${translateExpr(a, knownVars)}, (${translateExpr(b, knownVars)}) + 1):`);
-          }
-          indent++;
-          continue;
-        }
-
-        const idxAssignMatch = stmt.match(/^([A-Za-z_]\w*)\s*\(([^=]+)\)\s*=\s*(.+)$/);
-        if (idxAssignMatch && !stmt.includes('==')) {
-          const [, varName, rawIdx, rhs] = idxAssignMatch;
-          knownVars.add(varName);
-          const args = splitTopLevel(rawIdx, ',').map(a => (a.trim() === ':' ? 'slice(None)' : translateExpr(a.trim(), knownVars)));
-          outLines.push(`${'    '.repeat(indent)}_m_set(${varName}, ${translateExpr(rhs, knownVars)}, ${args.join(', ')})`);
-          continue;
-        }
-
-        const multiAssignMatch = stmt.match(/^\[([^\]]+)\]\s*=\s*(.+)$/);
-        if (multiAssignMatch && !stmt.includes('==')) {
-          const [, rawVars, rhs] = multiAssignMatch;
-          const vars = (rawVars.includes(',') ? splitTopLevel(rawVars, ',') : rawVars.trim().split(/\s+/))
-            .map(v => v.trim())
-            .filter(Boolean);
-          const pyRhs = translateExpr(rhs, knownVars);
-          vars.forEach(v => knownVars.add(v));
-          outLines.push(`${'    '.repeat(indent)}${vars.join(', ')} = ${pyRhs}`);
-          continue;
-        }
-
-        const assignMatch = stmt.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);
-        if (assignMatch && !stmt.includes('==')) {
-          const [, lhs, rhs] = assignMatch;
-          const pyRhs = translateExpr(rhs, knownVars);
-          knownVars.add(lhs);
-          outLines.push(`${'    '.repeat(indent)}${lhs} = ${pyRhs}`);
-          continue;
-        }
-
-        outLines.push(`${'    '.repeat(indent)}${translateExpr(stmt, knownVars)}`);
-      }
+    if (/^figure$/i.test(stmt)) {
+      outLines.push(`${'    '.repeat(indent)}figure()`);
+      continue;
     }
+    const cmdMatch = stmt.match(/^(axis|grid|hold)\s+([A-Za-z0-9_.-]+)$/i);
+    if (cmdMatch) {
+      outLines.push(`${'    '.repeat(indent)}${cmdMatch[1].toLowerCase()}('${cmdMatch[2]}')`);
+      continue;
+    }
+    const helpMatch = stmt.match(/^help\s+(\w+)$/i);
+    if (helpMatch) {
+      outLines.push(`${'    '.repeat(indent)}help(${helpMatch[1]})`);
+      continue;
+    }
+
+    if (/^end\b/.test(stmt)) {
+      indent = Math.max(0, indent - 1);
+      continue;
+    }
+    if (/^else\b/.test(stmt)) {
+      outLines.push(`${'    '.repeat(Math.max(0, indent - 1))}else:`);
+      continue;
+    }
+    const elseifMatch = stmt.match(/^elseif\s+(.+)$/);
+    if (elseifMatch) {
+      outLines.push(`${'    '.repeat(Math.max(0, indent - 1))}elif ${translateExpr(elseifMatch[1], knownVars)}:`);
+      continue;
+    }
+    const ifMatch = stmt.match(/^if\s+(.+)$/);
+    if (ifMatch) {
+      outLines.push(`${'    '.repeat(indent)}if ${translateExpr(ifMatch[1], knownVars)}:`);
+      indent++;
+      continue;
+    }
+    const forMatch = stmt.match(/^for\s+([A-Za-z_]\w*)\s*=\s*([^:]+):([^:]+)(?::([^:]+))?$/);
+    if (forMatch) {
+      const [, v, a, b, c] = forMatch;
+      knownVars.add(v);
+      const pad = '    '.repeat(indent);
+      if (c !== undefined) {
+        outLines.push(`${pad}for ${v} in np.arange(${translateExpr(a, knownVars)}, (${translateExpr(c, knownVars)}) + (${translateExpr(b, knownVars)})*1e-9, ${translateExpr(b, knownVars)}):`);
+      } else {
+        outLines.push(`${pad}for ${v} in np.arange(${translateExpr(a, knownVars)}, (${translateExpr(b, knownVars)}) + 1):`);
+      }
+      indent++;
+      continue;
+    }
+
+    const idxAssignMatch = stmt.match(/^([A-Za-z_]\w*)\s*\(([^=]+)\)\s*=\s*(.+)$/);
+    if (idxAssignMatch && !stmt.includes('==')) {
+      const [, varName, rawIdx, rhs] = idxAssignMatch;
+      knownVars.add(varName);
+      const args = splitTopLevel(rawIdx, ',').map(a => (a.trim() === ':' ? 'slice(None)' : translateExpr(a.trim(), knownVars)));
+      outLines.push(`${'    '.repeat(indent)}_m_set(${varName}, ${translateExpr(rhs, knownVars)}, ${args.join(', ')})`);
+      if (!isSuppressed) {
+        outLines.push(`${'    '.repeat(indent)}print("${varName} =\\n", ${varName})`);
+      }
+      continue;
+    }
+
+    const multiAssignMatch = stmt.match(/^\[([^\]]+)\]\s*=\s*(.+)$/);
+    if (multiAssignMatch && !stmt.includes('==')) {
+      const [, rawVars, rhs] = multiAssignMatch;
+      const vars = (rawVars.includes(',') ? splitTopLevel(rawVars, ',') : rawVars.trim().split(/\s+/))
+        .map(v => v.trim())
+        .filter(Boolean);
+      const pyRhs = translateExpr(rhs, knownVars);
+      vars.forEach(v => knownVars.add(v));
+      outLines.push(`${'    '.repeat(indent)}${vars.join(', ')} = ${pyRhs}`);
+      if (!isSuppressed) {
+        vars.forEach(v => outLines.push(`${'    '.repeat(indent)}print("${v} =\\n", ${v})`));
+      }
+      continue;
+    }
+
+    const assignMatch = stmt.match(/^([A-Za-z_]\w*)\s*=\s*(.+)$/);
+    if (assignMatch && !stmt.includes('==')) {
+      const [, lhs, rhs] = assignMatch;
+      const pyRhs = translateExpr(rhs, knownVars);
+      knownVars.add(lhs);
+      outLines.push(`${'    '.repeat(indent)}${lhs} = ${pyRhs}`);
+      if (!isSuppressed) {
+        outLines.push(`${'    '.repeat(indent)}print("${lhs} =\\n", ${lhs})`);
+      }
+      continue;
+    }
+
+    const pyExpr = translateExpr(stmt, knownVars);
+    const isVoidCall = /^(plot|plot3|figure|xlabel|ylabel|zlabel|title|legend|grid|hold|axis|fprintf|disp|who|help|_m_xlim|_m_ylim)\b/.test(stmt);
+    if (!isSuppressed && !isVoidCall) {
+      outLines.push(`${'    '.repeat(indent)}print(${pyExpr})`);
+    } else {
+      outLines.push(`${'    '.repeat(indent)}${pyExpr}`);
+    }
+  }
+}
 
     outLines.push('\nplt.tight_layout()\nplt.show()');
     return outLines.join('\n');
@@ -6593,19 +6680,54 @@ json.dumps({
     /* -----------------------------------------------------------------------
        14. DUAL-REPOSITORY GITHUB PAGES SYNC & JSON BACKUP / MERGE
        ----------------------------------------------------------------------- */
-    function loadGhPrefs() {
-      try {
-        return JSON.parse(localStorage.getItem(GH_PREFS_KEY) || '{}');
-      } catch (_) {
-        return {};
-      }
-    }
+    // function loadGhPrefs() {
+    //   try {
+    //     return JSON.parse(localStorage.getItem(GH_PREFS_KEY) || '{}');
+    //   } catch (_) {
+    //     return {};
+    //   }
+    // }
+    //
+    // function saveGhPrefs(prefs) {
+    //   try {
+    //     localStorage.setItem(GH_PREFS_KEY, JSON.stringify(prefs));
+    //   } catch (_) {}
+    // }
 
-    function saveGhPrefs(prefs) {
-      try {
-        localStorage.setItem(GH_PREFS_KEY, JSON.stringify(prefs));
-      } catch (_) {}
-    }
+    //store github prefs on a per-course basis.
+    const GH_AUTH_KEY = 'engnotes_gh_auth_global_v1';
+
+function loadGhPrefs() {
+  try {
+    const auth = JSON.parse(localStorage.getItem(GH_AUTH_KEY) || '{}');
+    const coursePrefs = JSON.parse(localStorage.getItem(GH_PREFS_KEY) || '{}');
+    return {
+      owner: coursePrefs.owner || auth.owner || '',
+      token: coursePrefs.token || auth.token || '',
+      repo: coursePrefs.repo || '',
+      path: coursePrefs.path || 'course-manifest.json',
+      instructorRepo: coursePrefs.instructorRepo || '',
+      instructorPath: coursePrefs.instructorPath || 'instructor-manifest.json'
+    };
+  } catch (_) {
+    return {};
+  }
+}
+
+function saveGhPrefs(prefs) {
+  try {
+    localStorage.setItem(GH_AUTH_KEY, JSON.stringify({
+      owner: prefs.owner || '',
+      token: prefs.token || ''
+    }));
+    localStorage.setItem(GH_PREFS_KEY, JSON.stringify({
+      repo: prefs.repo || '',
+      path: prefs.path || 'course-manifest.json',
+      instructorRepo: prefs.instructorRepo || '',
+      instructorPath: prefs.instructorPath || 'instructor-manifest.json'
+    }));
+  } catch (_) {}
+}
 
     function openSyncModal() {
       const prefs = loadGhPrefs();
