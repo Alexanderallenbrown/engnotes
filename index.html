@@ -846,6 +846,11 @@
         PDF
       </button>
 
+
+      <button type="button" onclick="handleSavePageAsJsonClick()" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold cursor-pointer hidden sm:inline-flex" title="Save only the current page/assignment to a standalone JSON file">
+        JSON
+      </button>
+
       <button type="button" onclick="enterPresentationMode()" class="px-3 py-1.5 rounded-lg text-white text-xs font-bold shadow-2xs cursor-pointer flex items-center gap-1" style="background-color:#800000;" title="Enter Fullscreen Lecture Presentation Mode">
         <span>▶</span>
         <span>Present</span>
@@ -7011,6 +7016,96 @@ async function handleSaveClick() {
     }
   }
   await handleSaveAsClick();
+}
+
+function buildStandalonePageManifest() {
+  const sec = getActiveSection();
+  const sub = getActiveSubsection();
+  const pg = getActivePage();
+  if (!sec || !sub || !pg) return null;
+
+  const slug = (str) => String(str || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  const courseName = appState.notebook.courseTitle || 'EngNotes Course';
+  const baseCourseId = appState.notebook.courseId || slug(courseName) || 'engnotes';
+  const pageClone = JSON.parse(JSON.stringify(pg));
+  // Ensure a standalone assignment opened by students is marked public
+  pageClone.published = true;
+  pageClone.updatedAt = Date.now();
+
+  return {
+    courseId: `${baseCourseId}-${slug(pg.title) || pg.id}`,
+    courseTitle: courseName,
+    exportedAt: new Date().toISOString(),
+    manifestType: 'standalone-page',
+    iframePresets: JSON.parse(JSON.stringify(appState.notebook.iframePresets || DEFAULT_IFRAME_PRESETS)),
+    sections: [
+      {
+        id: sec.id,
+        title: sec.title,
+        color: sec.color || '#800000',
+        expanded: true,
+        subsections: [
+          {
+            id: sub.id,
+            title: sub.title,
+            expanded: true,
+            pages: [pageClone]
+          }
+        ]
+      }
+    ]
+  };
+}
+
+async function handleSavePageAsJsonClick() {
+  if (typeof flushNotebookToIDBNow === 'function') {
+    void flushNotebookToIDBNow();
+  }
+
+  const standaloneManifest = buildStandalonePageManifest();
+  if (!standaloneManifest) {
+    showToast('No active page to export');
+    return;
+  }
+
+  const sec = getActiveSection();
+  const pg = getActivePage();
+  const jsonString = JSON.stringify(standaloneManifest, null, 2);
+  const defaultName = [
+    appState.notebook.courseTitle || 'EngNotes',
+    sec && sec.title,
+    pg && pg.title
+  ]
+    .filter(Boolean)
+    .join(' - ')
+    .replace(/[\\/:*?"<>|]+/g, '_') + '.json';
+
+  if ('showSaveFilePicker' in window) {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: defaultName,
+        types: [
+          {
+            description: 'EngNotes Standalone Assignment JSON',
+            accept: { 'application/json': ['.json'] }
+          }
+        ]
+      });
+      await writeToHandle(handle, jsonString);
+      showToast(`Saved standalone assignment as ${handle.name}`);
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      console.error('Standalone JSON Save As failed, using download fallback:', err);
+    }
+  }
+
+  fallbackBlobDownload(jsonString, defaultName);
+  showToast(`Downloaded ${defaultName}`);
 }
 
 // 2. SAVE AS: always opens the picker and links activeFileHandle to the chosen file
