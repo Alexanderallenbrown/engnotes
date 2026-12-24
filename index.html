@@ -846,19 +846,70 @@
   <!-- =====================================================================
        COURSE NOTEBOOK DRAWER (LEFT SIDEBAR)
        ===================================================================== -->
-  <aside id="notebook-drawer">
-    <div class="p-3 border-b border-slate-200 bg-slate-50 space-y-2">
-      <div class="flex items-center justify-between gap-2">
-        <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#800000]">Course Notebook</span>
-        <button type="button" onclick="toggleNotebookDrawer()" class="text-slate-400 hover:text-slate-700 text-xs font-bold px-1.5 py-0.5 rounded hover:bg-slate-200 cursor-pointer" title="Close Drawer">✕</button>
-      </div>
-      <input id="course-title-input" type="text" value="ENGR 000 — Made Up Engineering Course" onchange="updateCourseTitle(this.value)" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-[#800000]" />
-      <div class="flex items-center gap-1.5">
-        <button type="button" onclick="addNewSection()" class="flex-1 py-1.5 rounded-lg text-white text-[11px] font-bold shadow-2xs cursor-pointer" style="background-color:#800000;">+ New Unit</button>
-        <button type="button" onclick="exportFullNotebookJson()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer" title="Export Full Backup JSON (Includes Private Instructor Pages)">↓ JSON</button>
-        <button type="button" onclick="document.getElementById('import-json-input').click()" class="px-2.5 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer" title="Import Full Backup JSON">↑ JSON</button>
-      </div>
-    </div>
+       <aside id="notebook-drawer">
+         <div class="p-3 border-b border-slate-200 bg-slate-50 space-y-2">
+           <div class="flex items-center justify-between gap-2">
+             <span class="text-[10px] font-extrabold uppercase tracking-wider text-[#800000]">Course Notebook</span>
+             <button type="button" onclick="toggleNotebookDrawer()" class="text-slate-400 hover:text-slate-700 text-xs font-bold px-1.5 py-0.5 rounded hover:bg-slate-200 cursor-pointer" title="Close Drawer">✕</button>
+           </div>
+
+           <!-- Restored Course Name Editor -->
+           <input
+             id="course-title-input"
+             type="text"
+             value="ENGR 000 — Made Up Engineering Course"
+             onchange="updateCourseTitle(this.value)"
+             class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:outline-none focus:border-[#800000]"
+           />
+
+           <button
+             type="button"
+             onclick="addNewSection()"
+             class="w-full py-1.5 rounded-lg text-white text-[11px] font-bold shadow-2xs cursor-pointer"
+             style="background-color:#800000;"
+           >
+             + New Unit
+           </button>
+
+           <div class="grid grid-cols-3 gap-1.5">
+             <button
+               id="btn-save-json"
+               type="button"
+               onclick="handleSaveClick()"
+               title="Save directly to the active JSON file"
+               class="px-2 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer truncate transition"
+             >
+               Save
+             </button>
+             <button
+               id="btn-save-as-json"
+               type="button"
+               onclick="handleSaveAsClick()"
+               title="Save notebook to a new or chosen JSON file"
+               class="px-2 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer whitespace-nowrap transition"
+             >
+               Save As...
+             </button>
+             <button
+               id="btn-load-json"
+               type="button"
+               onclick="handleLoadClick()"
+               title="Open a local course JSON file"
+               class="px-2 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer whitespace-nowrap transition"
+             >
+               Load
+             </button>
+           </div>
+
+           <!-- Hidden fallback for browsers without File System Access API -->
+           <input
+             id="import-json-input"
+             type="file"
+             accept=".json,application/json"
+             class="hidden"
+             onchange="handleImportFullJsonFallback(event)"
+           />
+         </div>
 
     <div id="notebook-tree-container" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
 
@@ -1307,7 +1358,7 @@
   </div>
 
   <!-- Hidden File Inputs -->
-  <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" onchange="handleImportFullJson(event)" />
+  <!-- <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" onchange="handleImportFullJson(event)" /> -->
   <input id="merge-manifest-input" type="file" accept=".json,application/json" class="hidden" onchange="handleMergeManifestFile(event)" />
   <input id="image-file-input" type="file" accept="image/*" class="hidden" onchange="handleImageFileInputSelected(event)" />
   <input id="code-output-file-input" type="file" accept="image/*" class="hidden" onchange="handleCodeOutputFileSelected(event)" />
@@ -1692,6 +1743,7 @@ const IDB_RECORD_KEY =
     }
 
     function saveNotebookToLocalStorage(delayMs = 1500) {
+      markLocalFileDirty();
       idbSaveDirty = true;
       clearTimeout(idbSaveTimer);
       idbSaveTimer = setTimeout(() => {
@@ -4229,6 +4281,13 @@ const IDB_RECORD_KEY =
 
       window.addEventListener('resize', () => fitActiveSlideToViewport());
     }
+
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 's') {
+        e.preventDefault(); // Stops the browser's default "Save Webpage" dialog
+        handleSaveClick();
+      }
+    });
 
     function enterPresentationMode() {
       appState.presentationMode = true;
@@ -6801,13 +6860,207 @@ function saveGhPrefs(prefs) {
       showToast('Downloaded full instructor-manifest.json (includes private pages)');
     }
 
-    function exportFullNotebookJson() {
-      const fullBackup = buildInstructorFullManifest();
-      triggerJsonDownload(fullBackup, `${(appState.notebook.courseId || 'engnotes')}-full-backup.json`);
+    // function exportFullNotebookJson() {
+    //   const fullBackup = buildInstructorFullManifest();
+    //   triggerJsonDownload(fullBackup, `${(appState.notebook.courseId || 'engnotes')}-full-backup.json`);
+    //
+    //   showToast('Exported full instructor JSON backup');
+    //   void flushNotebookToIDBNow();
+    // }
+    let activeFileHandle = null;
 
-      showToast('Exported full instructor JSON backup');
-      void flushNotebookToIDBNow();
+    let hasUnsavedFileChanges = false;
+
+    function markLocalFileDirty() {
+      if (!hasUnsavedFileChanges) {
+        hasUnsavedFileChanges = true;
+        updateSaveButtonLabel();
+      }
     }
+
+    function clearLocalFileDirty() {
+      hasUnsavedFileChanges = false;
+      updateSaveButtonLabel();
+    }
+
+    function updateSaveButtonLabel() {
+      const saveBtn = document.getElementById('btn-save-json');
+      if (!saveBtn) return;
+
+      const isDirty = hasUnsavedFileChanges || (appState.dirtySections && appState.dirtySections.size > 0);
+      const star = isDirty ? ' *' : '';
+
+      if (activeFileHandle) {
+        saveBtn.textContent = `Save (${activeFileHandle.name})${star}`;
+        saveBtn.title = isDirty
+          ? `Unsaved changes — click or press Ctrl/Cmd+S to overwrite ${activeFileHandle.name}`
+          : `Overwrite ${activeFileHandle.name}`;
+      } else {
+        saveBtn.textContent = `Save${star}`;
+        saveBtn.title = isDirty
+          ? 'Unsaved changes — click or press Ctrl/Cmd+S to save to a local JSON file'
+          : 'Save directly to a local JSON file';
+      }
+    }
+
+    function getNotebookJsonString() {
+      if (typeof flushNotebookToIDBNow === 'function') {
+        void flushNotebookToIDBNow();
+      }
+      return JSON.stringify(appState.notebook, null, 2);
+    }
+
+    function getDefaultJsonFilename() {
+      const courseId = (appState.notebook && appState.notebook.courseId) || 'course-manifest';
+      return `${courseId}.json`;
+    }
+
+    async function writeToHandle(handle, jsonString) {
+  // Verify readwrite permission (browsers may ask once per session on a loaded handle)
+  if (handle.queryPermission && (await handle.queryPermission({ mode: 'readwrite' })) !== 'granted') {
+    const req = await handle.requestPermission({ mode: 'readwrite' });
+    if (req !== 'granted') {
+      throw new Error('Write permission was denied.');
+    }
+  }
+
+  const writable = await handle.createWritable();
+  await writable.write(jsonString);
+  await writable.close();
+}
+
+function fallbackBlobDownload(jsonString, filename) {
+  const blob = new Blob([jsonString], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// 1. SAVE: overwrites activeFileHandle, or falls back to Save As if none is linked
+async function handleSaveClick() {
+  if (activeFileHandle) {
+    try {
+      const jsonString = getNotebookJsonString();
+      await writeToHandle(activeFileHandle, jsonString);
+      clearLocalFileDirty();
+      showToast(`Saved ${activeFileHandle.name}`);
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      console.warn('Direct save failed, falling back to Save As:', err);
+    }
+  }
+  await handleSaveAsClick();
+}
+
+// 2. SAVE AS: always opens the picker and links activeFileHandle to the chosen file
+async function handleSaveAsClick() {
+  const jsonString = getNotebookJsonString();
+  const defaultName = getDefaultJsonFilename();
+
+  if ('showSaveFilePicker' in window) {
+    try {
+      const handle = await window.showSaveFilePicker({
+        suggestedName: defaultName,
+        types: [
+          {
+            description: 'EngNotes JSON Manifest',
+            accept: { 'application/json': ['.json'] }
+          }
+        ]
+      });
+      await writeToHandle(handle, jsonString);
+      activeFileHandle = handle;
+      clearLocalFileDirty();
+      showToast(`Saved as ${handle.name}`);
+      updateSaveButtonLabel();
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') return;
+      console.error('Save As failed, using download fallback:', err);
+    }
+  }
+
+  fallbackBlobDownload(jsonString, defaultName);
+  showToast(`Downloaded ${defaultName}`);
+}
+
+  // 3. LOAD: opens picker, loads JSON into appState, and links activeFileHandle for future Saves
+  async function handleLoadClick() {
+    if ('showOpenFilePicker' in window) {
+      try {
+        const [handle] = await window.showOpenFilePicker({
+          multiple: false,
+          types: [
+            {
+              description: 'EngNotes JSON Manifest',
+              accept: { 'application/json': ['.json'] }
+            }
+          ]
+        });
+        const file = await handle.getFile();
+        const parsed = JSON.parse(await file.text());
+        if (!parsed || !Array.isArray(parsed.sections)) {
+          throw new Error('Invalid notebook JSON');
+        }
+
+        activeFileHandle = handle;
+        updateSaveButtonLabel();
+        await applyLoadedNotebook(parsed, file.name);
+        return;
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        console.error('Load picker failed:', err);
+        showToast('Load failed: ' + err.message);
+        return;
+      }
+    }
+
+    // Fallback for Firefox / Safari
+    document.getElementById('import-json-input')?.click();
+  }
+
+  async function handleImportFullJsonFallback(e) {
+    const file = e.target?.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || !Array.isArray(parsed.sections)) {
+        throw new Error('Invalid notebook JSON');
+      }
+      activeFileHandle = null;
+      updateSaveButtonLabel();
+      await applyLoadedNotebook(parsed, file.name);
+    } catch (err) {
+      showToast('Import failed: ' + err.message);
+    }
+  }
+
+  async function applyLoadedNotebook(parsed, labelName) {
+  appState.notebook = parsed;
+  clearLocalFileDirty();
+  ensureValidSelectionPointers();
+
+  const titleInput = document.getElementById('course-title-input');
+  if (titleInput) titleInput.value = appState.notebook.courseTitle || 'EngNotes Course';
+  if (appState.notebook.courseTitle) {
+    document.title = `${appState.notebook.courseTitle} — EngNotes`;
+  }
+
+  saveNotebookToLocalStorage();
+  renderNotebookTree();
+  renderActivePageSlides();
+  fitActiveSlideToViewport();
+  showToast(`Loaded ${parsed.courseTitle || labelName}`);
+}
+
 
     function triggerJsonDownload(obj, filename) {
       const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
