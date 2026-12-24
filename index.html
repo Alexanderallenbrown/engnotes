@@ -358,6 +358,16 @@
       background: #f8fafc;
       font-weight: 700;
     }
+    .markdown-rendered a {
+      color: #1d4ed8;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .markdown-rendered a:hover {
+      color: var(--laf-maroon);
+    }
 
     /* Make markdown cards transparent & remove right-edge scrollbar/border shading */
   .canvas-card:has(.markdown-rendered),
@@ -2076,7 +2086,34 @@ const IDB_RECORD_KEY =
     }
     saveNotebookToLocalStorage();
   }
+    function navigateToInternalLink(hashStr) {
+      const clean = String(hashStr || '').replace(/^#/, '');
+      const params = new URLSearchParams(clean);
+      const targetPageId = params.get('page');
+      const targetSlideId = params.get('slide');
+      if (!targetPageId) return false;
 
+      for (const sec of (appState.notebook.sections || [])) {
+        for (const sub of (sec.subsections || [])) {
+          const pg = (sub.pages || []).find(p => p.id === targetPageId);
+          if (pg) {
+            selectNotebookPage(sec.id, sub.id, pg.id);
+            if (targetSlideId && Array.isArray(pg.slides)) {
+              const sIdx = pg.slides.findIndex(s => s.id === targetSlideId);
+              if (sIdx !== -1) {
+                appState.activeSlideIndex = sIdx;
+                renderActivePageSlides();
+                fitActiveSlideToViewport();
+              }
+            }
+            return true;
+          }
+        }
+      }
+      showToast(`Target page "${targetPageId}" not found in this notebook`);
+      return true;
+    }
+    
     function selectNotebookPage(secId, subId, pageId) {
       appState.activeSectionId = secId;
       appState.activeSubsectionId = subId;
@@ -3084,17 +3121,35 @@ const IDB_RECORD_KEY =
 
       const actions = document.createElement('div');
       actions.className = 'flex items-center gap-1 shrink-0';
-
+      const body = document.createElement('div');
+      body.className = 'card-body flex flex-col';
       if (card.type === 'markdown') {
-        const editBtn = document.createElement('button');
-        editBtn.type = 'button';
-        editBtn.className = 'px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer';
-        editBtn.textContent = '✎ Edit';
-        editBtn.onclick = (e) => {
+        const mdDiv = document.createElement('div');
+        mdDiv.className = 'markdown-rendered';
+        mdDiv.innerHTML = window.marked ? window.marked.parse(card.content || '') : escapeHtml(card.content || '');
+
+        mdDiv.querySelectorAll('a').forEach(a => {
+          const rawHref = a.getAttribute('href') || '';
+          if (rawHref.startsWith('#page=')) {
+            a.addEventListener('click', (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              navigateToInternalLink(rawHref);
+            });
+          } else if (/^https?:\/\//i.test(rawHref)) {
+            a.setAttribute('target', '_blank');
+            a.setAttribute('rel', 'noopener noreferrer');
+            a.addEventListener('click', (e) => {
+              e.stopPropagation();
+            });
+          }
+        });
+
+        mdDiv.ondblclick = (e) => {
           e.stopPropagation();
           openMarkdownEditor(card);
         };
-        actions.appendChild(editBtn);
+        body.appendChild(mdDiv);
       }
 
       if (card.type === 'svg') {
@@ -3243,8 +3298,8 @@ const IDB_RECORD_KEY =
       attachCardDragBehavior(header, el, card);
       el.appendChild(header);
 
-      const body = document.createElement('div');
-      body.className = 'card-body flex flex-col';
+      //const body = document.createElement('div');
+      //body.className = 'card-body flex flex-col';
 
       if (card.type === 'markdown') {
         const mdDiv = document.createElement('div');
