@@ -4085,47 +4085,201 @@ const IDB_RECORD_KEY =
     }
 
     function renderLassoOverlayOnSheet(sheet, slide) {
-      const sel = appState.lassoSelection;
-      if (!sel || sel.slideId !== slide.id) return;
-      const box = document.createElement('div');
-      box.className = 'lasso-selection-box';
+  // Always remove any stale box on this sheet first
+  sheet.querySelectorAll('.lasso-selection-box').forEach(el => el.remove());
+
+  const sel = appState.lassoSelection;
+  if (!sel || sel.slideId !== slide.id) return;
+
+  const box = document.createElement('div');
+  box.className = 'lasso-selection-box';
+  box.style.left = sel.bbox.x + 'px';
+  box.style.top = sel.bbox.y + 'px';
+  box.style.width = sel.bbox.w + 'px';
+  box.style.height = sel.bbox.h + 'px';
+
+  // --- ✕ Delete button ---
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.textContent = '✕';
+  delBtn.title = 'Delete selected ink';
+  delBtn.style.cssText = `
+    position: absolute;
+    top: -12px;
+    right: -12px;
+    width: 24px;
+    height: 24px;
+    border-radius: 999px;
+    background: #800000;
+    color: #fff;
+    border: 2px solid #fff;
+    font-size: 12px;
+    font-weight: bold;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+    z-index: 50;
+  `;
+  delBtn.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    slide.strokes = (slide.strokes || []).filter(st => !sel.strokeIds.has(st.id));
+    appState.lassoSelection = null;
+    box.remove();
+    const svg = sheet.querySelector('.ink-svg-layer');
+    if (svg) renderStrokesIntoSvg(svg, slide.strokes);
+    saveNotebookToLocalStorage();
+  });
+  box.appendChild(delBtn);
+
+  // --- NEW: 4-Corner Proportional Resize Handles ---
+  const corners = [
+    { id: 'nw', cursor: 'nwse-resize', style: 'top: -6px; left: -6px;' },
+    { id: 'ne', cursor: 'nesw-resize', style: 'top: -6px; right: -6px;' },
+    { id: 'sw', cursor: 'nesw-resize', style: 'bottom: -6px; left: -6px;' },
+    { id: 'se', cursor: 'nwse-resize', style: 'bottom: -6px; right: -6px;' }
+  ];
+
+  // Put the ✕ button slightly above the top-right corner so it doesn't overlap the 'ne' handle
+  delBtn.style.top = '-28px';
+  delBtn.style.right = '-6px';
+
+  corners.forEach(corner => {
+    const handle = document.createElement('div');
+    handle.className = `lasso-resize-handle lasso-handle-${corner.id}`;
+    handle.style.cssText = `
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      background: #ffffff;
+      border: 2px solid #800000;
+      border-radius: 50%;
+      cursor: ${corner.cursor};
+      z-index: 45;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+      ${corner.style}
+    `;
+
+    handle.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const origBbox = { ...sel.bbox };
+
+      // Anchor point is the opposite corner
+      const anchorX = corner.id.includes('w') ? origBbox.x + origBbox.w : origBbox.x;
+      const anchorY = corner.id.includes('n') ? origBbox.y + origBbox.h : origBbox.y;
+
+      // Snapshot original stroke points and widths so repeated move events don't compound rounding errors
+      const strokeSnapshots = (slide.strokes || [])
+        .filter(st => sel.strokeIds.has(st.id))
+        .map(st => ({
+          stroke: st,
+          origWidth: st.width,
+          origPoints: st.points.map(p => ({ x: p.x, y: p.y }))
+        }));
+
+      const onMove = (ev) => {
+        const dx = (ev.clientX - startX) / appState.zoom;
+        const dy = (ev.clientY - startY) / appState.zoom;
+
+        const rawW = corner.id.includes('w') ? origBbox.w - dx : origBbox.w + dx;
+        const rawH = corner.id.includes('n') ? origBbox.h - dy : origBbox.h + dy;
+
+        // Maintain proportional aspect ratio based on the larger relative scale change
+        const scaleX = origBbox.w > 0 ? rawW / origBbox.w : 1;
+        const scaleY = origBbox.h > 0 ? rawH / origBbox.h : 1;
+        let scale = Math.abs(scaleX - 1) >= Math.abs(scaleY - 1) ? scaleX : scaleY;
+
+        // Clamp minimum scale so strokes can't invert or vanish
+        scale = Math.max(0.15, scale);
+
+        const newW = origBbox.w * scale;
+        const newH = origBbox.h * scale;
+        const newX = corner.id.includes('w') ? anchorX - newW : anchorX;
+        const newY = corner.id.includes('n') ? anchorY - newH : anchorY;
+
+        sel.bbox.x = newX;
+        sel.bbox.y = newY;
+        sel.bbox.w = newW;
+        sel.bbox.h = newH;
+
+        box.style.left = newX + 'px';
+        box.style.top = newY + 'px';
+        box.style.width = newW + 'px';
+        box.style.height = newH + 'px';
+
+        // Scale each selected stroke's points and width relative to the anchor corner
+        strokeSnapshots.forEach(({ stroke, origWidth, origPoints }) => {
+          stroke.width = +(origWidth * scale).toFixed(2);
+          stroke.points.forEach((p, idx) => {
+            p.x = anchorX + (origPoints[idx].x - anchorX) * scale;
+            p.y = anchorY + (origPoints[idx].y - anchorY) * scale;
+          });
+        });
+
+        const svg = sheet.querySelector('.ink-svg-layer');
+        if (svg) renderStrokesIntoSvg(svg, slide.strokes);
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        saveNotebookToLocalStorage();
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+
+    box.appendChild(handle);
+  });
+
+  // --- Existing drag-to-move handler ---
+  box.addEventListener('pointerdown', (e) => {
+    e.stopPropagation();
+    let lastX = e.clientX;
+    let lastY = e.clientY;
+    const onMove = (ev) => {
+      const dx = (ev.clientX - lastX) / appState.zoom;
+      const dy = (ev.clientY - lastY) / appState.zoom;
+      lastX = ev.clientX;
+      lastY = ev.clientY;
+      sel.bbox.x += dx;
+      sel.bbox.y += dy;
       box.style.left = sel.bbox.x + 'px';
       box.style.top = sel.bbox.y + 'px';
-      box.style.width = sel.bbox.w + 'px';
-      box.style.height = sel.bbox.h + 'px';
-
-      box.addEventListener('pointerdown', (e) => {
-        e.stopPropagation();
-        let lastX = e.clientX;
-        let lastY = e.clientY;
-        const onMove = (ev) => {
-          const dx = (ev.clientX - lastX) / appState.zoom;
-          const dy = (ev.clientY - lastY) / appState.zoom;
-          lastX = ev.clientX;
-          lastY = ev.clientY;
-          sel.bbox.x += dx;
-          sel.bbox.y += dy;
-          box.style.left = sel.bbox.x + 'px';
-          box.style.top = sel.bbox.y + 'px';
-          (slide.strokes || []).forEach(st => {
-            if (sel.strokeIds.has(st.id)) {
-              st.points.forEach(p => { p.x += dx; p.y += dy; });
-            }
-          });
-          const svg = sheet.querySelector('.ink-svg-layer');
-          if (svg) renderStrokesIntoSvg(svg, slide.strokes);
-        };
-        const onUp = () => {
-          window.removeEventListener('pointermove', onMove);
-          window.removeEventListener('pointerup', onUp);
-          saveNotebookToLocalStorage();
-        };
-        window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
+      (slide.strokes || []).forEach(st => {
+        if (sel.strokeIds.has(st.id)) {
+          st.points.forEach(p => { p.x += dx; p.y += dy; });
+        }
       });
+      const svg = sheet.querySelector('.ink-svg-layer');
+      if (svg) renderStrokesIntoSvg(svg, slide.strokes);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      saveNotebookToLocalStorage();
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  });
 
-      sheet.appendChild(box);
-    }
+  sheet.appendChild(box);
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (!appState.lassoSelection) return;
+  if (e.target.closest('.lasso-selection-box')) return;
+
+  appState.lassoSelection = null;
+  document.querySelectorAll('.lasso-selection-box').forEach(el => el.remove());
+});
 
     // function undoStroke() {
     //   const pg = getActivePage();
