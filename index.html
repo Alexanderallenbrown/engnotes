@@ -3303,19 +3303,7 @@ const IDB_RECORD_KEY =
       attachCardDragBehavior(header, el, card);
       el.appendChild(header);
 
-      //const body = document.createElement('div');
-      //body.className = 'card-body flex flex-col';
-
-      if (card.type === 'markdown') {
-        const mdDiv = document.createElement('div');
-        mdDiv.className = 'markdown-rendered';
-        mdDiv.innerHTML = window.marked ? window.marked.parse(card.content || '') : escapeHtml(card.content || '');
-        mdDiv.ondblclick = (e) => {
-          e.stopPropagation();
-          openMarkdownEditor(card);
-        };
-        body.appendChild(mdDiv);
-      } else if (card.type === 'code') {
+      if (card.type === 'code') {
         if (!card.hideInput) {
           const stack = document.createElement('div');
           stack.className = 'code-editor-stack';
